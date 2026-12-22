@@ -1,0 +1,19 @@
+[package]
+name = "rpt-reader"
+description = "Pure-Rust reader for Crystal Reports .rpt files (vendored, see PATCHES.md)"
+version = "0.4.0"
+edition = "2021"
+license = "MPL-2.0"
+authors = ["Martin Srsen <martin@srsen.sk>"]
+repository = "https://github.com/MrSrsen/rpt-rs"
+rust-version = "1.92"
+
+[features]
+serde = ["dep:serde", "rpt-model/serde"]
+
+[dependencies]
+rpt-model = { git = "https://github.com/MrSrsen/rpt-rs", rev = "3f5beb51dd34d36c4a4326280d25f473b44889d1" }
+cfb = "0.14"
+miniz_oxide = "0.9"
+thiserror = "2"
+serde = { version = "1", features = ["derive"], optional = true }

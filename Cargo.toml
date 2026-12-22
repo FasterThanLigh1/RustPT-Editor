@@ -1,0 +1,28 @@
+[workspace]
+members = [".", "app/src-tauri"]
+default-members = [".", "app/src-tauri"]
+exclude = ["vendor/rpt-reader"]
+
+# Adding and deleting objects needs a re-encode method the pinned crate keeps private.
+[patch."https://github.com/MrSrsen/rpt-rs"]
+rpt-reader = { path = "vendor/rpt-reader" }
+
+[workspace.dependencies]
+rpt-reader = { git = "https://github.com/MrSrsen/rpt-rs", rev = "3f5beb51dd34d36c4a4326280d25f473b44889d1", version = "0.4.0" }
+
+[package]
+name = "rpt-save-spike"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+cfb = "0.14"
+clap = { version = "4.6.10", features = ["derive"] }
+miniz_oxide = "0.9"
+rpt-reader = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+
+[[bin]]
+name = "rpt"
+path = "src/main.rs"

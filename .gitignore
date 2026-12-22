@@ -1,0 +1,6 @@
+/target/
+/tests/fixtures/public/
+/example/
+/app/node_modules/
+/app/dist/
+/out/

@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone="yes"?>
+<NewDataSet>
+  <product><product_id>1</product_id><category_id>1</category_id><supplier_id>1</supplier_id><uom_id>1</uom_id><sku>Mẫu 1</sku><name>Mẫu 1</name><description>Mẫu 1</description><unit_price>1</unit_price><currency_code>Mẫu 1</currency_code><weight_kg>1</weight_kg><volume_m3>1</volume_m3><hs_code>Mẫu 1</hs_code><is_hazardous>Mẫu 1</is_hazardous><is_active>Mẫu 1</is_active></product>
+  <product><product_id>2</product_id><category_id>2</category_id><supplier_id>2</supplier_id><uom_id>2</uom_id><sku>Mẫu 2</sku><name>Mẫu 2</name><description>Mẫu 2</description><unit_price>2</unit_price><currency_code>Mẫu 2</currency_code><weight_kg>2</weight_kg><volume_m3>2</volume_m3><hs_code>Mẫu 2</hs_code><is_hazardous>Mẫu 2</is_hazardous><is_active>Mẫu 2</is_active></product>
+  <product><product_id>3</product_id><category_id>3</category_id><supplier_id>3</supplier_id><uom_id>3</uom_id><sku>Mẫu 3</sku><name>Mẫu 3</name><description>Mẫu 3</description><unit_price>3</unit_price><currency_code>Mẫu 3</currency_code><weight_kg>3</weight_kg><volume_m3>3</volume_m3><hs_code>Mẫu 3</hs_code><is_hazardous>Mẫu 3</is_hazardous><is_active>Mẫu 3</is_active></product>
+  <product_category><category_id>1</category_id><parent_id>1</parent_id><name>Mẫu 1</name><depth>1</depth></product_category>
+  <product_category><category_id>2</category_id><parent_id>2</parent_id><name>Mẫu 2</name><depth>2</depth></product_category>
+  <product_category><category_id>3</category_id><parent_id>3</parent_id><name>Mẫu 3</name><depth>3</depth></product_category>
+  <supplier><supplier_id>1</supplier_id><city_id>1</city_id><name>Mẫu 1</name><rating>1</rating><since_date>2026-01-01T00:00:00+07:00</since_date></supplier>
+  <supplier><supplier_id>2</supplier_id><city_id>2</city_id><name>Mẫu 2</name><rating>2</rating><since_date>2026-01-02T00:00:00+07:00</since_date></supplier>
+  <supplier><supplier_id>3</supplier_id><city_id>3</city_id><name>Mẫu 3</name><rating>3</rating><since_date>2026-01-03T00:00:00+07:00</since_date></supplier>
+  <unit_of_measure><uom_id>1</uom_id><code>Mẫu 1</code><name>Mẫu 1</name></unit_of_measure>
+  <unit_of_measure><uom_id>2</uom_id><code>Mẫu 2</code><name>Mẫu 2</name></unit_of_measure>
+  <unit_of_measure><uom_id>3</uom_id><code>Mẫu 3</code><name>Mẫu 3</name></unit_of_measure>
+</NewDataSet>

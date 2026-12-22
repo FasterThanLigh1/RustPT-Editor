@@ -1,0 +1,8 @@
+<?xml version="1.0" standalone="yes"?>
+<diffgr:diffgram xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:diffgr="urn:schemas-microsoft-com:xml-diffgram-v1">
+<NewDataSet>
+  <vw_sports_tabler_output><id>1</id><team>Mẫu 1</team><sport>Mẫu 1</sport><league>Mẫu 1</league><section>Mẫu 1</section><division>Mẫu 1</division><hometown>Mẫu 1</hometown></vw_sports_tabler_output>
+  <vw_sports_tabler_output><id>2</id><team>Mẫu 2</team><sport>Mẫu 2</sport><league>Mẫu 2</league><section>Mẫu 2</section><division>Mẫu 2</division><hometown>Mẫu 2</hometown></vw_sports_tabler_output>
+  <vw_sports_tabler_output><id>3</id><team>Mẫu 3</team><sport>Mẫu 3</sport><league>Mẫu 3</league><section>Mẫu 3</section><division>Mẫu 3</division><hometown>Mẫu 3</hometown></vw_sports_tabler_output>
+</NewDataSet>
+</diffgr:diffgram>

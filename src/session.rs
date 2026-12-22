@@ -1,0 +1,372 @@
+//! An editing session: a working copy of one report, the undo and redo stacks, and Save As with
+//! a check that only the edited records changed.
+
+use std::cell::Cell;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow, bail};
+use rpt_reader::fields::FieldEdit;
+use serde::{Deserialize, Serialize};
+
+use crate::edit::{self, Expectation};
+use crate::inspect::{ObjectInfo, PartListing, RecordAddress};
+use crate::rpt_file::{ReportPart, RptFile};
+use crate::save::{self, StreamReplacement};
+use crate::verify::{self, EditedRecord, RecordChangeKind};
+
+pub const MAX_HISTORY: usize = 200;
+pub const MIN_SIZE_TWIPS: i32 = 15;
+
+/// Object kinds whose move and resize passed a save test in Crystal Reports.
+const MOVABLE_KINDS: [&str; 3] = ["Text", "FieldHeading", "Field"];
+
+/// One change; parts are numbered as in the file, 0 being the main report.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    Move { part: usize, objects: Vec<ObjectPosition> },
+    Resize { part: usize, name: String, left: i32, top: i32, width: i32, height: i32 },
+    SetText { part: usize, name: String, run: usize, text: String },
+    SetFormula { part: usize, formula: String, text: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct ObjectPosition {
+    pub name: String,
+    pub left: i32,
+    pub top: i32,
+}
+
+/// Records to patch and the fields to write in each.
+type PlannedPatches = Vec<(RecordAddress, Vec<(&'static str, FieldEdit)>)>;
+
+struct Step {
+    before: Vec<u8>,
+    after: Vec<u8>,
+}
+
+pub struct EditSession {
+    path: PathBuf,
+    original: RptFile,
+    working: RptFile,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
+    edited: BTreeSet<EditedRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Geometry {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunChange {
+    pub index: usize,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ObjectChange {
+    pub name: String,
+    pub before: Geometry,
+    pub after: Geometry,
+    pub runs: Vec<RunChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormulaChange {
+    pub name: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartChanges {
+    pub part: String,
+    pub objects: Vec<ObjectChange>,
+    pub formulas: Vec<FormulaChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveSummary {
+    pub path: String,
+    pub checked_records: usize,
+    pub parts: Vec<PartChanges>,
+}
+
+impl EditSession {
+    pub fn open(path: &Path) -> Result<EditSession> {
+        let file = RptFile::open(path)?;
+        Ok(EditSession::start(path.to_path_buf(), file))
+    }
+
+    fn start(path: PathBuf, file: RptFile) -> EditSession {
+        let working = RptFile::from_bytes(file.bytes.clone()).expect("bytes that just opened re-open");
+        EditSession { path, original: file, working, undo: Vec::new(), redo: Vec::new(), edited: BTreeSet::new() }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn working(&self) -> &RptFile {
+        &self.working
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.working.bytes != self.original.bytes
+    }
+
+    /// Whether a part can be edited: the main report always, subreports only when the file's
+    /// subdocuments line up with its subreport list.
+    pub fn part_is_editable(&self, part: usize) -> bool {
+        part < self.working.parts.len() && (part == 0 || self.working.names_line_up)
+    }
+
+    pub fn object_is_movable(object: &ObjectInfo) -> bool {
+        MOVABLE_KINDS.contains(&object.kind) && object.records.is_some()
+    }
+
+    /// Checks and applies a command; a refused command changes nothing.
+    pub fn apply(&mut self, command: &Command) -> Result<()> {
+        let (part_index, patches) = self.plan(command)?;
+        let part = &self.working.parts[part_index];
+        let owned: PlannedPatches = patches;
+        let borrowed: Vec<edit::RecordPatch> = owned.iter().map(|(address, fields)| (*address, fields.as_slice())).collect();
+        let replacement = edit::patch_records(part, &borrowed)?;
+        let edited: Vec<EditedRecord> = owned
+            .iter()
+            .map(|(address, _)| verify::address_path(part, *address).ok_or_else(|| anyhow!("record not found")))
+            .collect::<Result<_>>()?;
+
+        let new_bytes = save::replace_streams(&self.working.bytes, &[replacement])?;
+        let new_file = RptFile::from_bytes(new_bytes).context("the edited report does not re-open")?;
+        let before = std::mem::replace(&mut self.working, new_file).bytes;
+        self.undo.push(Step { before, after: self.working.bytes.clone() });
+        if self.undo.len() > MAX_HISTORY {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.edited.extend(edited);
+        Ok(())
+    }
+
+    pub fn undo(&mut self) -> Result<()> {
+        let step = self.undo.pop().ok_or_else(|| anyhow!("nothing to undo"))?;
+        self.working = RptFile::from_bytes(step.before.clone())?;
+        self.redo.push(step);
+        Ok(())
+    }
+
+    pub fn redo(&mut self) -> Result<()> {
+        let step = self.redo.pop().ok_or_else(|| anyhow!("nothing to redo"))?;
+        self.working = RptFile::from_bytes(step.after.clone())?;
+        self.undo.push(step);
+        Ok(())
+    }
+
+    fn plan(&self, command: &Command) -> Result<(usize, PlannedPatches)> {
+        let part_index = command_part(command);
+        if !self.part_is_editable(part_index) {
+            bail!("this subreport cannot be edited: its streams do not line up with the subreport list");
+        }
+        let part = &self.working.parts[part_index];
+        let listing = PartListing::of(part);
+        let patches = match command {
+            Command::Move { objects, .. } => {
+                let mut patches = Vec::new();
+                for position in objects {
+                    let object = movable_object(&listing, &position.name)?;
+                    check_bounds(part, &listing, object, position.left, position.top, object.width, object.height)?;
+                    let records = object.records.expect("movable objects have records");
+                    patches.push((records.position_record, position_fields(position.left, position.top)));
+                }
+                patches
+            }
+            Command::Resize { name, left, top, width, height, .. } => {
+                let object = movable_object(&listing, name)?;
+                check_bounds(part, &listing, object, *left, *top, *width, *height)?;
+                let records = object.records.expect("movable objects have records");
+                let mut patches = Vec::new();
+                if (*left, *top) != (object.left, object.top) {
+                    patches.push((records.position_record, position_fields(*left, *top)));
+                }
+                patches.push((
+                    records.name_record,
+                    vec![("width", FieldEdit::Int(i64::from(*width))), ("height", FieldEdit::Int(i64::from(*height)))],
+                ));
+                patches
+            }
+            Command::SetText { name, run, text, .. } => {
+                let object = listing.object(name)?;
+                let target = object.text_runs.get(*run).ok_or_else(|| anyhow!("object `{name}` has no editable run {run}"))?;
+                if text.contains(['\n', '\r']) {
+                    bail!("line breaks cannot be stored in a text run");
+                }
+                check_string(&target.text, text)?;
+                vec![(target.record, vec![("text", FieldEdit::Text(text.clone()))])]
+            }
+            Command::SetFormula { formula, text, .. } => {
+                let target = listing.formula(formula)?;
+                check_string(&target.text, text)?;
+                vec![(target.record, vec![("text", FieldEdit::Text(text.clone()))])]
+            }
+        };
+        Ok((part_index, patches))
+    }
+
+    /// Writes the working copy to `output` only if the re-opened output differs from the opened
+    /// file in edited records alone; then continues from the saved file with an empty history.
+    pub fn save_as(&mut self, output: &Path, replace_existing: bool) -> Result<SaveSummary> {
+        let replacements = self.changed_streams()?;
+        let edited: Vec<EditedRecord> = self.edited.iter().cloned().collect();
+        let expectation = Expectation::EditsOnly(edited);
+        let checked_records = Cell::new(0);
+        save::write_output(&self.path, &self.original.bytes, &replacements, output, replace_existing, |new_bytes| {
+            let after = RptFile::from_bytes(new_bytes.to_vec()).context("the saved report does not re-open")?;
+            let comparison = verify::compare(&self.original, &after)?;
+            expectation.check(&comparison).context("the saved report failed its check")?;
+            let content_changes = comparison.records.iter().filter(|r| r.kind == RecordChangeKind::ContentChanged);
+            checked_records.set(content_changes.count());
+            Ok(())
+        })?;
+
+        let summary = SaveSummary {
+            path: output.display().to_string(),
+            checked_records: checked_records.get(),
+            parts: self.changes(),
+        };
+        let saved = RptFile::open(output)?;
+        *self = EditSession::start(output.to_path_buf(), saved);
+        Ok(summary)
+    }
+
+    fn changed_streams(&self) -> Result<Vec<StreamReplacement>> {
+        let mut replacements = Vec::new();
+        for part in &self.working.parts {
+            let bytes = self.working.stream_bytes(&part.stream_path)?;
+            if bytes != self.original.stream_bytes(&part.stream_path)? {
+                replacements.push(StreamReplacement { stream_path: part.stream_path.clone(), bytes });
+            }
+        }
+        Ok(replacements)
+    }
+
+    /// Net differences between the opened file and the working copy, per part.
+    pub fn changes(&self) -> Vec<PartChanges> {
+        self.original
+            .parts
+            .iter()
+            .zip(&self.working.parts)
+            .filter_map(|(before, after)| part_changes(before, after))
+            .collect()
+    }
+}
+
+fn command_part(command: &Command) -> usize {
+    match command {
+        Command::Move { part, .. }
+        | Command::Resize { part, .. }
+        | Command::SetText { part, .. }
+        | Command::SetFormula { part, .. } => *part,
+    }
+}
+
+fn movable_object<'a>(listing: &'a PartListing, name: &str) -> Result<&'a ObjectInfo> {
+    let object = listing.object(name)?;
+    if !EditSession::object_is_movable(object) {
+        bail!("`{name}` is locked: only text and field objects can be moved or resized");
+    }
+    Ok(object)
+}
+
+fn position_fields(left: i32, top: i32) -> Vec<(&'static str, FieldEdit)> {
+    vec![("left", FieldEdit::Int(i64::from(left))), ("top", FieldEdit::Int(i64::from(top)))]
+}
+
+fn check_bounds(part: &ReportPart, listing: &PartListing, object: &ObjectInfo, left: i32, top: i32, width: i32, height: i32) -> Result<()> {
+    let section_height = listing.sections.get(object.section_index).map(|section| section.height).unwrap_or(0);
+    check_placement(part, &object.name, section_height, Bounds { left, top, width, height })
+}
+
+/// An object's position and size in twips.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// The editor's placement rule: inside the section and the page width, and at least 15 twips each way.
+pub fn check_placement(part: &ReportPart, name: &str, section_height: i32, bounds: Bounds) -> Result<()> {
+    let page_width = part.rpt.report().print_options.content_width.0;
+    let Bounds { left, top, width, height } = bounds;
+    if width < MIN_SIZE_TWIPS || height < MIN_SIZE_TWIPS {
+        bail!("`{name}` must be at least {MIN_SIZE_TWIPS} twips wide and high");
+    }
+    if left < 0 || top < 0 || left + width > page_width || top + height > section_height {
+        bail!("`{name}` would leave its section ({page_width} × {section_height} twips)");
+    }
+    Ok(())
+}
+
+fn check_string(old: &str, new: &str) -> Result<()> {
+    if new.contains('\0') {
+        bail!("the text contains U+0000 (NUL), which a report string cannot store");
+    }
+    if old.contains('\u{FFFD}') {
+        bail!("the stored text is not valid UTF-8, so it cannot be rewritten safely");
+    }
+    Ok(())
+}
+
+fn part_changes(before: &ReportPart, after: &ReportPart) -> Option<PartChanges> {
+    let (old, new) = (PartListing::of(before), PartListing::of(after));
+    let objects: Vec<ObjectChange> = old
+        .objects
+        .iter()
+        .filter_map(|was| new.objects.iter().find(|now| now.name == was.name).and_then(|now| object_change(was, now)))
+        .collect();
+    let formulas: Vec<FormulaChange> = old
+        .formulas
+        .iter()
+        .filter_map(|was| {
+            let now = new.formulas.iter().find(|now| now.name == was.name)?;
+            (now.text != was.text).then(|| FormulaChange { name: was.name.clone(), before: was.text.clone(), after: now.text.clone() })
+        })
+        .collect();
+    (!objects.is_empty() || !formulas.is_empty()).then(|| PartChanges { part: before.label.clone(), objects, formulas })
+}
+
+fn object_change(was: &ObjectInfo, now: &ObjectInfo) -> Option<ObjectChange> {
+    let geometry = |object: &ObjectInfo| Geometry { left: object.left, top: object.top, width: object.width, height: object.height };
+    let runs: Vec<RunChange> = was
+        .text_runs
+        .iter()
+        .zip(&now.text_runs)
+        .enumerate()
+        .filter(|(_, (a, b))| a.text != b.text)
+        .map(|(index, (a, b))| RunChange { index, before: a.text.clone(), after: b.text.clone() })
+        .collect();
+    let (before, after) = (geometry(was), geometry(now));
+    (before != after || !runs.is_empty()).then(|| ObjectChange { name: was.name.clone(), before, after, runs })
+}

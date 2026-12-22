@@ -1,0 +1,59 @@
+[10789693ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5173/@vite/client:1082
+[41927780ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[41927784ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[41927790ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[41927994ms] [WARNING] [Vue warn]: Unhandled error during execution of mounted hook 
+  at <App> @ http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:1858
+[41928044ms] TypeError: Cannot read properties of undefined (reading 'invoke')
+    at invoke (http://localhost:5173/node_modules/.vite/deps/core-B745o8_P.js?v=8b9fbee1:344:36)
+    at Object.loadSettings (http://localhost:5173/src/api.ts:3:22)
+    at http://localhost:5173/src/App.vue:102:31
+    at http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:4103:87
+    at callWithErrorHandling (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:4092:16)
+    at flushPostFlushCbs (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:2137:25)
+    at flushOnAppMount (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:2155:3)
+    at render (http://localhost:5173/node_modules/.vite/deps/vue.js?v=4456ff67:6308:3)
+[41934917ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5173/@vite/client:1082
+[41969349ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[41969422ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[41969446ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[41969499ms] [WARNING] [Vue warn]: Unhandled error during execution of mounted hook 
+  at <App> @ http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:1858
+[41969510ms] TypeError: Cannot read properties of undefined (reading 'invoke')
+    at invoke (http://localhost:5173/node_modules/.vite/deps/core-B745o8_P.js?v=d40e21b0:344:36)
+    at Object.loadSettings (http://localhost:5173/src/api.ts:3:22)
+    at http://localhost:5173/src/App.vue:102:31
+    at http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:4103:87
+    at callWithErrorHandling (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:4092:16)
+    at flushPostFlushCbs (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:2137:25)
+    at flushOnAppMount (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:2155:3)
+    at render (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:6308:3)
+[42705360ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5173/@vite/client:1082

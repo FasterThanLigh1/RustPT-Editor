@@ -1,0 +1,48 @@
+//! Crystal Reports viewer and basic editor: report logic behind the Tauri commands.
+
+pub mod commands;
+pub mod dataset_xml;
+pub mod design_model;
+pub mod fonts;
+pub mod formula_check;
+pub mod parameters;
+pub mod preview;
+pub mod settings;
+pub mod xml_data;
+#[cfg(test)]
+mod test_support;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    use tauri::Manager;
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let settings_path = app.path().app_data_dir()?.join("settings.json");
+            app.manage(commands::AppState(std::sync::Mutex::new(commands::ViewerState::new(settings_path))));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::load_settings,
+            commands::set_ruler_unit,
+            commands::set_snap,
+            commands::open_report,
+            commands::design_model,
+            commands::parameter_form,
+            commands::set_xml_path,
+            commands::render_preview,
+            commands::preview_page,
+            commands::export_pdf,
+            commands::move_objects,
+            commands::resize_object,
+            commands::set_text_run,
+            commands::set_formula,
+            commands::undo,
+            commands::redo,
+            commands::check_formula,
+            commands::save_as,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the RPT Viewer");
+}
