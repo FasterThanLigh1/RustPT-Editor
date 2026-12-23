@@ -445,6 +445,18 @@ function setTextRun(name: string, run: number, text: string) {
   edit(() => api.setTextRun(part.value, name, run, text))
 }
 
+function addLine(name: string, after: number, text: string) {
+  edit(() => api.addLine(part.value, name, after, text))
+}
+
+function deleteLine(name: string, line: number) {
+  edit(() => api.deleteLine(part.value, name, line))
+}
+
+function setLineSpacing(name: string, multiple: number) {
+  edit(() => api.setLineSpacing(part.value, name, multiple))
+}
+
 async function applyFormula(text: string) {
   const formula = openFormula.value
   if (formula && (await edit(() => api.setFormula(part.value, formula.name, text)))) openFormula.value = null
@@ -863,6 +875,9 @@ function fileAndFolder(path: string): { name: string; folder: string } {
           :unit="rulerUnit"
           @geometry="applyGeometry"
           @text="setTextRun"
+          @add-line="addLine"
+          @delete-line="deleteLine"
+          @line-spacing="setLineSpacing"
           @align="alignSelection"
           @section-height="resizeSection"
           @refuse="errorMessage = $event"

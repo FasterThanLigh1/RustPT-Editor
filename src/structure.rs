@@ -9,7 +9,7 @@ use rpt_reader::raw::{Dialect, RecordNode, RecordStream, RecordTag};
 use rpt_reader::{EditPolicy, Rpt, StreamId};
 
 use crate::edit::{Expectation, PlannedEdit, RecordPatch, patch_records};
-use crate::inspect::{self, OBJECT_NAME, OBJECT_POSITION, ObjectInfo, PartListing, RecordAddress, TypeCounter};
+use crate::inspect::{self, LineInfo, OBJECT_NAME, OBJECT_POSITION, ObjectInfo, PartListing, RecordAddress, TypeCounter};
 use crate::rpt_file::{ReportPart, RptFile, describe_open_error};
 use crate::save::StreamReplacement;
 use crate::sections::Place;
@@ -41,7 +41,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn new(roots: &[RecordNode], first: usize, last: usize) -> Run {
+    pub(crate) fn new(roots: &[RecordNode], first: usize, last: usize) -> Run {
         Run { first, last, bytes: roots[first].offset..roots[last].content_end }
     }
 
@@ -104,7 +104,7 @@ pub(crate) fn section_runs(roots: &[RecordNode], logical: &[u8]) -> Vec<(String,
     runs
 }
 
-fn closing(roots: &[RecordNode], first: usize) -> Result<usize> {
+pub(crate) fn closing(roots: &[RecordNode], first: usize) -> Result<usize> {
     let close = roots[first].rtype + 1;
     (first + 1..roots.len())
         .find(|&index| roots[index].rtype == close)
@@ -139,7 +139,7 @@ pub(crate) fn addressed(roots: &[RecordNode]) -> Vec<(RecordAddress, &RecordNode
     records
 }
 
-fn first_within(records: &[(RecordAddress, &RecordNode)], bytes: &Range<usize>, rtype: u16) -> Result<RecordAddress> {
+pub(crate) fn first_within(records: &[(RecordAddress, &RecordNode)], bytes: &Range<usize>, rtype: u16) -> Result<RecordAddress> {
     records
         .iter()
         .find(|(address, node)| address.rtype == rtype && bytes.contains(&node.offset))
@@ -731,6 +731,10 @@ pub enum ListingChange {
     SectionResized { section: String, height: i32 },
     SectionMoved { section: String, place: Place },
     SectionShifted { section: String, dy: i32 },
+    LineAdded { object: String, after: usize, text: String },
+    LineDeleted { object: String, line: usize },
+    /// `raw` is the 16.16 multiple of the line height.
+    LineSpacingSet { object: String, raw: u32 },
 }
 
 /// What the listing check compares for each object.
@@ -784,6 +788,11 @@ impl StructureCheck {
             ListingChange::SectionResized { section, height } => format!("resized {section} to {height} twips"),
             ListingChange::SectionMoved { section, place } => format!("moved {section} {place}"),
             ListingChange::SectionShifted { section, dy } => format!("shifted {section} by {dy} twips"),
+            ListingChange::LineAdded { object, after, .. } => format!("added a line to {object} after line {}", after + 1),
+            ListingChange::LineDeleted { object, line } => format!("deleted line {} of {object}", line + 1),
+            ListingChange::LineSpacingSet { object, raw } => {
+                format!("set the line spacing of {object} to {}", inspect::spacing_multiple(*raw))
+            }
         }
     }
 
@@ -839,6 +848,14 @@ impl StructureCheck {
                     object.end_bottom = object.end_bottom.map(|bottom| bottom + dy);
                 }
             }
+            ListingChange::LineAdded { object, .. } | ListingChange::LineDeleted { object, .. } | ListingChange::LineSpacingSet { object, .. } => {
+                let expected = self.expected_lines(&old.object(object)?.lines)?;
+                if new.object(object)?.lines != expected {
+                    bail!("the lines of `{object}` do not read back as requested");
+                }
+                let texts: Vec<String> = expected.into_iter().flat_map(|line| line.texts).collect();
+                old_objects.iter_mut().filter(|listed| listed.name == *object).for_each(|listed| listed.texts = texts.clone());
+            }
         }
         if old_sections != new_sections {
             bail!("sections other than the requested one changed");
@@ -847,6 +864,24 @@ impl StructureCheck {
             bail!("objects other than the requested one changed");
         }
         Ok(())
+    }
+}
+
+impl StructureCheck {
+    fn expected_lines(&self, old: &[LineInfo]) -> Result<Vec<LineInfo>> {
+        let mut lines = old.to_vec();
+        match &self.listing {
+            ListingChange::LineAdded { after, text, .. } => {
+                let spacing = old.get(*after).ok_or_else(|| anyhow!("line {} is missing", after + 1))?.spacing;
+                lines.insert(after + 1, LineInfo { texts: vec![text.clone()], fields: 0, spacing });
+            }
+            ListingChange::LineDeleted { line, .. } if *line < lines.len() => {
+                lines.remove(*line);
+            }
+            ListingChange::LineSpacingSet { raw, .. } => lines.iter_mut().for_each(|line| line.spacing = Some(*raw)),
+            _ => bail!("not a line change"),
+        }
+        Ok(lines)
     }
 }
 

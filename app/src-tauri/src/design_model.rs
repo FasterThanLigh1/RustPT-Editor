@@ -4,7 +4,8 @@ use base64::Engine;
 use rpt_model::{
     Area, Border, Color, FieldKindData, FontColor, Report, ReportObject, ReportObjectKind,
 };
-use rpt_save_spike::inspect::{ObjectInfo, PartListing};
+use rpt_save_spike::inspect::{ObjectInfo, PartListing, spacing_multiple};
+use rpt_save_spike::lines;
 use rpt_save_spike::rpt_file::ReportPart;
 use rpt_save_spike::sections;
 use rpt_save_spike::session::EditSession;
@@ -56,6 +57,10 @@ pub struct DesignObject {
     pub unsupported: bool,
     pub movable: bool,
     pub runs: Vec<DesignRun>,
+    /// Whether lines can be added, deleted and spaced.
+    pub lines_editable: bool,
+    /// The first line's spacing as a multiple of the line height; `None` for an exact spacing.
+    pub line_spacing: Option<f64>,
 }
 
 /// One text run as the properties panel lists it. `index` is the run's number among the
@@ -63,6 +68,8 @@ pub struct DesignObject {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DesignRun {
+    /// The line (paragraph) holding the run, counted from 0.
+    pub line: usize,
     pub index: Option<usize>,
     pub text: String,
     pub editable: bool,
@@ -235,6 +242,8 @@ fn design_object(object: &ReportObject, listing: Option<&PartListing>) -> Design
         unsupported: is_unsupported(&object.kind),
         movable: found.is_some_and(EditSession::object_is_movable),
         runs: design_runs(&object.kind, found),
+        lines_editable: found.is_some_and(lines::lines_editable),
+        line_spacing: found.and_then(|info| info.lines.first()?.spacing).map(spacing_multiple),
     };
     match &object.kind {
         ReportObjectKind::Text(text) => {
@@ -276,13 +285,15 @@ fn design_runs(kind: &ReportObjectKind, found: Option<&ObjectInfo>) -> Vec<Desig
         ReportObjectKind::Text(text) => {
             let mut literal_index = 0;
             let mut runs = Vec::new();
-            for run in text.paragraphs.iter().flat_map(|paragraph| &paragraph.runs) {
-                if run.field_ref.is_some() {
-                    runs.push(DesignRun { index: None, text: run.text.clone(), editable: false });
-                } else {
-                    let editable = stored(literal_index, &run.text);
-                    runs.push(DesignRun { index: Some(literal_index), text: run.text.clone(), editable });
-                    literal_index += 1;
+            for (line, paragraph) in text.paragraphs.iter().enumerate() {
+                for run in &paragraph.runs {
+                    if run.field_ref.is_some() {
+                        runs.push(DesignRun { line, index: None, text: run.text.clone(), editable: false });
+                    } else {
+                        let editable = stored(literal_index, &run.text);
+                        runs.push(DesignRun { line, index: Some(literal_index), text: run.text.clone(), editable });
+                        literal_index += 1;
+                    }
                 }
             }
             runs
@@ -292,9 +303,9 @@ fn design_runs(kind: &ReportObjectKind, found: Option<&ObjectInfo>) -> Vec<Desig
                 .text_runs
                 .iter()
                 .enumerate()
-                .map(|(index, run)| DesignRun { index: Some(index), text: run.text.clone(), editable: !run.text.contains('\u{FFFD}') })
+                .map(|(index, run)| DesignRun { line: 0, index: Some(index), text: run.text.clone(), editable: !run.text.contains('\u{FFFD}') })
                 .collect(),
-            None => vec![DesignRun { index: None, text: heading.text.clone(), editable: false }],
+            None => vec![DesignRun { line: 0, index: None, text: heading.text.clone(), editable: false }],
         },
         _ => Vec::new(),
     }

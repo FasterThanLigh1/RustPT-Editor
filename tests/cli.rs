@@ -325,3 +325,35 @@ fn tempfile_dir() -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
+
+#[test]
+fn line_commands_count_lines_from_one_and_refuse_without_output() {
+    let dir = tempfile_dir();
+    let input = fixture(CATALOG);
+    let output = dir.join("lines.rpt");
+    let (input_path, output_path) = (path_str(&input), path_str(&output));
+    let base = |command: &'static str| vec![command, input_path, output_path, "--report", "main", "--object", "Text3"];
+
+    let mut add = base("add-line");
+    add.extend(["--after", "1", "--text", "Dòng hai"]);
+    assert!(text(&rpt(&add)).starts_with("added a line to Text3 after line 1"));
+    std::fs::remove_file(&output).unwrap();
+    let mut spacing = base("set-line-spacing");
+    spacing.extend(["--multiple", "1.5"]);
+    assert!(text(&rpt(&spacing)).starts_with("set the line spacing of Text3 to 1.5"));
+    std::fs::remove_file(&output).unwrap();
+
+    let refusals: Vec<(&str, Vec<&str>, &str)> = vec![
+        ("add-line", vec!["--after", "0", "--text", "x"], "lines are counted from 1"),
+        ("delete-line", vec!["--line", "1"], "only one line; delete the object instead"),
+        ("set-line-spacing", vec!["--multiple", "-1"], "must be a positive number"),
+    ];
+    for (command, args, expected) in refusals {
+        let mut full = base(command);
+        full.extend(args);
+        let run = rpt(&full);
+        assert_eq!(run.status.code(), Some(2), "{full:?}: {}", text(&run));
+        assert!(text(&run).contains(expected), "{full:?}: {}", text(&run));
+        assert!(!output.exists(), "{full:?} wrote a file");
+    }
+}

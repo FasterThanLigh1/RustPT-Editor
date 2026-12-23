@@ -315,6 +315,22 @@ pub fn shift_section(state: Shared, part: usize, section: String, dy: i32) -> Re
     edit(&state, part, |session| session.apply(&Command::ShiftSection { part, section, dy }))
 }
 
+/// Lines are counted from 0.
+#[tauri::command]
+pub fn add_line(state: Shared, part: usize, name: String, after: usize, text: String) -> Result<EditResult, String> {
+    edit(&state, part, |session| session.apply(&Command::AddLine { part, name, after, text }))
+}
+
+#[tauri::command]
+pub fn delete_line(state: Shared, part: usize, name: String, line: usize) -> Result<EditResult, String> {
+    edit(&state, part, |session| session.apply(&Command::DeleteLine { part, name, line }))
+}
+
+#[tauri::command]
+pub fn set_line_spacing(state: Shared, part: usize, name: String, multiple: f64) -> Result<EditResult, String> {
+    edit(&state, part, |session| session.apply(&Command::SetLineSpacing { part, name, multiple }))
+}
+
 #[tauri::command]
 pub fn undo(state: Shared, part: usize) -> Result<EditResult, String> {
     edit(&state, part, EditSession::undo)

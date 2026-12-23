@@ -9,7 +9,7 @@ use rpt_save_spike::rpt_file::RptFile;
 use rpt_save_spike::session::Bounds;
 use rpt_save_spike::batch::{self, Outcome};
 use rpt_save_spike::sections::{self, Place};
-use rpt_save_spike::{inspect, save, scrub, structure, verify};
+use rpt_save_spike::{inspect, lines, save, scrub, structure, verify};
 
 #[derive(Parser)]
 #[command(name = "rpt", about = "Inspect, edit and save Crystal Reports .rpt files")]
@@ -184,6 +184,41 @@ enum Command {
         #[arg(long, allow_hyphen_values = true)]
         dy: i32,
     },
+    /// Add a plain text line to a text object after one of its lines (counted from 1).
+    AddLine {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        object: String,
+        #[arg(long)]
+        after: usize,
+        #[arg(long)]
+        text: String,
+    },
+    /// Delete a line (counted from 1) of a text object, with any field in it.
+    DeleteLine {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        object: String,
+        #[arg(long)]
+        line: usize,
+    },
+    /// Set the line spacing of every line of a text object, as a multiple of the line height.
+    SetLineSpacing {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        object: String,
+        #[arg(long, allow_hyphen_values = true)]
+        multiple: f64,
+    },
     /// Clear author metadata; warn about what still needs a manual check.
     Scrub {
         #[command(flatten)]
@@ -252,7 +287,10 @@ impl Command {
             | Command::AddSection { files, .. }
             | Command::ResizeSection { files, .. }
             | Command::MoveSection { files, .. }
-            | Command::ShiftSection { files, .. } => &files.input,
+            | Command::ShiftSection { files, .. }
+            | Command::AddLine { files, .. }
+            | Command::DeleteLine { files, .. }
+            | Command::SetLineSpacing { files, .. } => &files.input,
         }
     }
 }
@@ -344,7 +382,23 @@ fn run(command: Command) -> Result<ExitCode> {
         Command::ShiftSection { files, report, section, dy } => {
             apply(&files, |file| sections::plan_shift(file, &report, &section, dy))
         }
+        Command::AddLine { files, report, object, after, text } => {
+            let after = from_one(after)?;
+            apply(&files, |file| lines::plan_add_line(file, &report, &object, after, &text))
+        }
+        Command::DeleteLine { files, report, object, line } => {
+            let line = from_one(line)?;
+            apply(&files, |file| lines::plan_delete_line(file, &report, &object, line))
+        }
+        Command::SetLineSpacing { files, report, object, multiple } => {
+            apply(&files, |file| lines::plan_line_spacing(file, &report, &object, multiple))
+        }
     }
+}
+
+/// A line number counted from 1 as an index counted from 0.
+fn from_one(line: usize) -> Result<usize> {
+    line.checked_sub(1).ok_or_else(|| anyhow::anyhow!("lines are counted from 1"))
 }
 
 fn apply(files: &InOut, plan: impl FnOnce(&RptFile) -> Result<PlannedEdit>) -> Result<ExitCode> {

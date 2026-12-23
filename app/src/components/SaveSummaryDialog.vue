@@ -32,6 +32,17 @@ function sectionLines(part: string, change: SectionChange): string[] {
   return lines
 }
 
+type ObjectChange = SaveSummary['parts'][number]['objects'][number]
+
+function lineChanges(change: ObjectChange): string[] {
+  const lines: string[] = []
+  if (change.linesBefore !== change.linesAfter) lines.push(t('linesChanged', { before: change.linesBefore, after: change.linesAfter }))
+  if (change.spacingBefore !== change.spacingAfter) {
+    lines.push(t('spacingChanged', { before: change.spacingBefore ?? '–', after: change.spacingAfter ?? '–' }))
+  }
+  return lines
+}
+
 function geometryLines(before: Geometry, after: Geometry): string[] {
   const lines: string[] = []
   if (before.left !== after.left || before.top !== after.top) {
@@ -58,7 +69,7 @@ function geometryLines(before: Geometry, after: Geometry): string[] {
           <ul>
             <li v-for="object in part.objects" :key="object.name">
               <strong>{{ object.name }}</strong>
-              <div v-for="line in geometryLines(object.before, object.after)" :key="line">{{ line }}</div>
+              <div v-for="line in [...geometryLines(object.before, object.after), ...lineChanges(object)]" :key="line">{{ line }}</div>
               <div v-for="run in object.runs" :key="run.index">“{{ run.before }}” → “{{ run.after }}”</div>
             </li>
             <li v-for="section in part.sections" :key="`section-${section.name}`">

@@ -6,7 +6,7 @@ use rpt_save_spike::inspect::{ObjectInfo, PartListing};
 use rpt_save_spike::rpt_file::RptFile;
 use rpt_save_spike::sections::Place;
 use rpt_save_spike::session::{Command, EditSession, ObjectPosition};
-use rpt_save_spike::verify::{self, EditedRecord};
+use rpt_save_spike::verify::{self, AllowedChanges, EditedRecord};
 
 fn fixture(name: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/public").join(name);
@@ -173,10 +173,10 @@ fn edits_only_check_allows_edited_records_and_rejects_strays() {
     let records = object.records.unwrap();
     let position = verify::address_path(&original.parts[0], records.position_record).unwrap();
     let untouched = verify::address_path(&original.parts[0], records.name_record).unwrap();
-    assert!(verify::expect_edits_only(&comparison, std::slice::from_ref(&position)).is_ok());
-    assert!(verify::expect_edits_only(&comparison, &[position, untouched.clone()]).is_ok(), "an unchanged edited record is fine");
-    let stray: &[EditedRecord] = &[untouched];
-    assert!(verify::expect_edits_only(&comparison, stray).is_err());
+    let allowed = |edited: &[EditedRecord]| AllowedChanges { edited: edited.to_vec(), rewritten: Vec::new() };
+    assert!(verify::expect_edits_only(&comparison, &allowed(std::slice::from_ref(&position))).is_ok());
+    assert!(verify::expect_edits_only(&comparison, &allowed(&[position, untouched.clone()])).is_ok(), "an unchanged edited record is fine");
+    assert!(verify::expect_edits_only(&comparison, &allowed(&[untouched])).is_err());
 }
 
 /// Run with `cargo test --release --test session timing -- --ignored --nocapture`.
@@ -269,6 +269,7 @@ fn a_section_move_does_not_excuse_an_unrelated_change() {
     let stray = rpt_save_spike::edit::move_object(session.working(), "main", &object.name, i64::from(object.left), i64::from(object.top + 15)).unwrap();
     let bytes = rpt_save_spike::save::replace_streams(&session.working().bytes, &stray.replacements).unwrap();
     let comparison = verify::compare(&original, &RptFile::from_bytes(bytes).unwrap()).unwrap();
-    let error = verify::expect_edits_only(&comparison, &session.edited_records()).unwrap_err();
+    let allowed = AllowedChanges { edited: session.edited_records(), rewritten: Vec::new() };
+    let error = verify::expect_edits_only(&comparison, &allowed).unwrap_err();
     assert!(error.to_string().contains("ObjectPosition"), "{error:#}");
 }
