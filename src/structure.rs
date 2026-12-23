@@ -12,15 +12,16 @@ use crate::edit::{Expectation, PlannedEdit, RecordPatch, patch_records};
 use crate::inspect::{self, OBJECT_NAME, OBJECT_POSITION, ObjectInfo, PartListing, RecordAddress, TypeCounter};
 use crate::rpt_file::{ReportPart, RptFile, describe_open_error};
 use crate::save::StreamReplacement;
+use crate::sections::Place;
 use crate::session::{Bounds, MIN_SIZE_TWIPS, check_placement};
 
 const AREA: u16 = 0x008a;
 const AREA_CLOSE: u16 = 0x008b;
-const SECTION: u16 = 0x008c;
+pub(crate) const SECTION: u16 = 0x008c;
 /// A section's index within its area, a big-endian u16 with no field table.
 const SECTION_CODE: u16 = 0x009d;
 const SECTION_FORMAT: u16 = 0x00ff;
-const DRAWING_OBJECT: u16 = 0x00a9;
+pub(crate) const DRAWING_OBJECT: u16 = 0x00a9;
 const TEXT_OBJECT: u16 = 0x00a5;
 const FIELD_OBJECT: u16 = 0x009f;
 const LINE: u16 = 0x00aa;
@@ -82,6 +83,27 @@ fn is_band(rtype: u16) -> bool {
     (0x008d..=0x0099).contains(&rtype) && rtype % 2 == 1
 }
 
+/// Every section's run in storage order, with the section's name and the root index of its area.
+pub(crate) fn section_runs(roots: &[RecordNode], logical: &[u8]) -> Vec<(String, SectionRun)> {
+    let mut runs = Vec::new();
+    let mut area = None;
+    let mut index = 0;
+    while index < roots.len() {
+        let root = &roots[index];
+        if root.rtype == AREA {
+            area = Some(index);
+        }
+        let section = section_record(root).filter(|_| is_band(root.rtype));
+        if let (Some(section), Some(area), Ok(last)) = (section, area, closing(roots, index)) {
+            runs.push((section_name(section, logical), SectionRun { run: Run::new(roots, index, last), area }));
+            index = last + 1;
+            continue;
+        }
+        index += 1;
+    }
+    runs
+}
+
 fn closing(roots: &[RecordNode], first: usize) -> Result<usize> {
     let close = roots[first].rtype + 1;
     (first + 1..roots.len())
@@ -89,15 +111,15 @@ fn closing(roots: &[RecordNode], first: usize) -> Result<usize> {
         .ok_or_else(|| anyhow!("record {:#06x} has no closing {close:#06x} record", roots[first].rtype))
 }
 
-fn section_record(band: &RecordNode) -> Option<&RecordNode> {
+pub(crate) fn section_record(band: &RecordNode) -> Option<&RecordNode> {
     band.children.iter().find(|child| child.rtype == SECTION)
 }
 
-fn section_name(section: &RecordNode, logical: &[u8]) -> String {
+pub(crate) fn section_name(section: &RecordNode, logical: &[u8]) -> String {
     inspect::text_field(section, logical, "name").unwrap_or_default()
 }
 
-fn object_name(root: &RecordNode, logical: &[u8]) -> Option<String> {
+pub(crate) fn object_name(root: &RecordNode, logical: &[u8]) -> Option<String> {
     let mut found = None;
     root.walk(&mut |node| {
         if found.is_none() && node.rtype == OBJECT_NAME {
@@ -108,7 +130,7 @@ fn object_name(root: &RecordNode, logical: &[u8]) -> Option<String> {
 }
 
 /// Every record of the part in pre-order, with the address `patch_records` uses for it.
-fn addressed(roots: &[RecordNode]) -> Vec<(RecordAddress, &RecordNode)> {
+pub(crate) fn addressed(roots: &[RecordNode]) -> Vec<(RecordAddress, &RecordNode)> {
     let mut counter = TypeCounter::default();
     let mut records = Vec::new();
     for root in roots {
@@ -125,7 +147,7 @@ fn first_within(records: &[(RecordAddress, &RecordNode)], bytes: &Range<usize>, 
         .ok_or_else(|| anyhow!("the copied run has no {rtype:#06x} record"))
 }
 
-fn find_section<'a>(records: &[(RecordAddress, &'a RecordNode)], logical: &[u8], name: &str) -> Result<(RecordAddress, &'a RecordNode)> {
+pub(crate) fn find_section<'a>(records: &[(RecordAddress, &'a RecordNode)], logical: &[u8], name: &str) -> Result<(RecordAddress, &'a RecordNode)> {
     records
         .iter()
         .find(|(address, node)| address.rtype == SECTION && section_name(node, logical) == name)
@@ -133,18 +155,18 @@ fn find_section<'a>(records: &[(RecordAddress, &'a RecordNode)], logical: &[u8],
         .ok_or_else(|| anyhow!("no section record named `{name}`"))
 }
 
-fn count_field(node: &RecordNode, logical: &[u8], field: &str) -> Result<i64> {
+pub(crate) fn count_field(node: &RecordNode, logical: &[u8], field: &str) -> Result<i64> {
     inspect::int_field(node, logical, field)
         .map(i64::from)
         .ok_or_else(|| anyhow!("record {:#06x} has no readable `{field}`", node.rtype))
 }
 
-fn contents(part: &ReportPart) -> Result<&RecordStream> {
+pub(crate) fn contents(part: &ReportPart) -> Result<&RecordStream> {
     part.rpt.stream(&StreamId::Contents).ok_or_else(|| anyhow!("stream {} has no Contents", part.stream_path))
 }
 
 /// The part re-encoded from new logical bytes; refused unless they decode back unchanged (D3).
-fn reencode(part: &ReportPart, new_logical: Vec<u8>) -> Result<ReportPart> {
+pub(crate) fn reencode(part: &ReportPart, new_logical: Vec<u8>) -> Result<ReportPart> {
     let file_bytes = part
         .rpt
         .reencode_contents(&new_logical)
@@ -168,7 +190,7 @@ fn insert_bytes(part: &ReportPart, at: usize, inserted: &[u8]) -> Result<ReportP
     reencode(part, new_logical)
 }
 
-fn patch_all(part: &ReportPart, patches: &[(RecordAddress, Vec<(&str, FieldEdit)>)]) -> Result<StreamReplacement> {
+pub(crate) fn patch_all(part: &ReportPart, patches: &[(RecordAddress, Vec<(&str, FieldEdit)>)]) -> Result<StreamReplacement> {
     let borrowed: Vec<RecordPatch> = patches.iter().map(|(address, values)| (*address, values.as_slice())).collect();
     patch_records(part, &borrowed)
 }
@@ -285,7 +307,7 @@ fn encode_like(stored: &[u8], stored_text: &str, text: &str) -> Result<Vec<u8>> 
     bail!("the template's data source is stored in a string form this tool does not know")
 }
 
-fn record_at<'a>(records: &[(RecordAddress, &'a RecordNode)], address: RecordAddress) -> Result<&'a RecordNode> {
+pub(crate) fn record_at<'a>(records: &[(RecordAddress, &'a RecordNode)], address: RecordAddress) -> Result<&'a RecordNode> {
     records
         .iter()
         .find(|(candidate, _)| *candidate == address)
@@ -372,6 +394,7 @@ pub fn add_text(file: &RptFile, report: &str, section: &str, bounds: Bounds, tex
         texts: vec![text.to_string()],
         source: None,
         end_section: None,
+        end_bottom: None,
     };
     Ok(structure_edit(part, replacement, template.record_count(), 0, ListingChange::ObjectAdded(expected)))
 }
@@ -434,6 +457,7 @@ pub fn add_field(file: &RptFile, report: &str, section: &str, field: &str, bound
         texts: Vec::new(),
         source: Some(format!("{{{field}}}")),
         end_section: None,
+        end_bottom: None,
     };
     Ok(structure_edit(part, replacement, template.record_count(), 0, ListingChange::ObjectAdded(expected)))
 }
@@ -626,29 +650,29 @@ pub fn add_section(file: &RptFile, report: &str, after: &str, height: i32, name:
 }
 
 /// The root indexes of the section code records in an area, in order.
-fn section_codes(roots: &[RecordNode], area: usize) -> Result<Vec<usize>> {
+pub(crate) fn section_codes(roots: &[RecordNode], area: usize) -> Result<Vec<usize>> {
     let close = (area + 1..roots.len()).find(|&index| roots[index].rtype == AREA_CLOSE).context("an area without its close")?;
     Ok((area + 1..close).filter(|&index| is_band(roots[index].rtype)).map(|band| band + 1).collect())
 }
 
 /// As [`section_codes`], checked to hold 0, 1, 2, … in order.
-fn area_section_codes(roots: &[RecordNode], logical: &[u8], area: usize) -> Result<Vec<usize>> {
+pub(crate) fn area_section_codes(roots: &[RecordNode], logical: &[u8], area: usize) -> Result<Vec<usize>> {
     let codes = section_codes(roots, area)?;
     for (position, &code_root) in codes.iter().enumerate() {
         let node = &roots[code_root];
         let stored: Vec<u8> = node.runs(logical).flatten().collect();
         if node.rtype != SECTION_CODE || stored != u16::try_from(position)?.to_be_bytes() {
-            bail!("the sections of this area are not numbered as expected, so a section cannot be added safely");
+            bail!("the sections of this area are not numbered as expected, so its sections cannot be changed safely");
         }
     }
     Ok(codes)
 }
 
-fn root_index_at(roots: &[RecordNode], offset: usize) -> Result<usize> {
+pub(crate) fn root_index_at(roots: &[RecordNode], offset: usize) -> Result<usize> {
     roots.iter().position(|root| root.offset == offset).context("the area moved during the splice")
 }
 
-fn address_at(records: &[(RecordAddress, &RecordNode)], node: &RecordNode) -> Result<RecordAddress> {
+pub(crate) fn address_at(records: &[(RecordAddress, &RecordNode)], node: &RecordNode) -> Result<RecordAddress> {
     records
         .iter()
         .find(|(address, candidate)| address.rtype == node.rtype && candidate.offset == node.offset)
@@ -660,7 +684,7 @@ fn address_at(records: &[(RecordAddress, &RecordNode)], node: &RecordNode) -> Re
 ///
 /// shortcut: rpt-rs has no field table for `0x009d`, so its two bytes are written directly and read
 /// back; switch to a field edit if rpt-rs adds a table.
-fn set_section_code(part: &ReportPart, address: RecordAddress, code: u16) -> Result<ReportPart> {
+pub(crate) fn set_section_code(part: &ReportPart, address: RecordAddress, code: u16) -> Result<ReportPart> {
     let file_bytes =
         part.rpt.patch_record_bytes_with(RecordTag(SECTION_CODE), address.nth, 0, &code.to_be_bytes(), EditPolicy::Forced)?;
     let updated = ReportPart {
@@ -704,6 +728,9 @@ pub enum ListingChange {
     ObjectAdded(ObjectSummary),
     ObjectRemoved(String),
     SectionAdded { after: String, section: SectionSummary },
+    SectionResized { section: String, height: i32 },
+    SectionMoved { section: String, place: Place },
+    SectionShifted { section: String, dy: i32 },
 }
 
 /// What the listing check compares for each object.
@@ -719,6 +746,7 @@ pub struct ObjectSummary {
     pub texts: Vec<String>,
     pub source: Option<String>,
     pub end_section: Option<String>,
+    pub end_bottom: Option<i32>,
 }
 
 impl ObjectSummary {
@@ -734,6 +762,7 @@ impl ObjectSummary {
             texts: object.text_runs.iter().map(|run| run.text.clone()).collect(),
             source: object.source.clone(),
             end_section: object.end_section.clone(),
+            end_bottom: object.end_bottom,
         }
     }
 }
@@ -752,6 +781,9 @@ impl StructureCheck {
             ListingChange::ObjectAdded(object) => format!("added {} to {}", object.name, object.section),
             ListingChange::ObjectRemoved(name) => format!("deleted {name}"),
             ListingChange::SectionAdded { after, section } => format!("added section {} after {after}", section.name),
+            ListingChange::SectionResized { section, height } => format!("resized {section} to {height} twips"),
+            ListingChange::SectionMoved { section, place } => format!("moved {section} {place}"),
+            ListingChange::SectionShifted { section, dy } => format!("shifted {section} by {dy} twips"),
         }
     }
 
@@ -767,7 +799,7 @@ impl StructureCheck {
         let (old, new) = (find(before)?, find(after)?);
         let mut old_objects = object_summaries(&old);
         let mut new_objects = object_summaries(&new);
-        let old_sections = section_summaries(&old);
+        let mut old_sections = section_summaries(&old);
         let mut new_sections = section_summaries(&new);
         match &self.listing {
             ListingChange::ObjectAdded(expected) => {
@@ -793,6 +825,20 @@ impl StructureCheck {
                     bail!("the new section `{}` does not read back as requested", section.name);
                 }
             }
+            ListingChange::SectionResized { section, height } => {
+                old_sections.iter_mut().filter(|listed| listed.name == *section).for_each(|listed| listed.height = *height);
+            }
+            ListingChange::SectionMoved { section, place } => {
+                let mut names: Vec<String> = old_sections.iter().map(|listed| listed.name.clone()).collect();
+                place.apply(&mut names, section)?;
+                old_sections.sort_by_key(|listed| names.iter().position(|name| *name == listed.name));
+            }
+            ListingChange::SectionShifted { section, dy } => {
+                for object in old_objects.iter_mut().filter(|object| object.section == *section) {
+                    object.top += dy;
+                    object.end_bottom = object.end_bottom.map(|bottom| bottom + dy);
+                }
+            }
         }
         if old_sections != new_sections {
             bail!("sections other than the requested one changed");
@@ -809,8 +855,11 @@ fn take_object(objects: &mut Vec<ObjectSummary>, name: &str) -> Result<ObjectSum
     Ok(objects.remove(position))
 }
 
+/// Sorted by name, so a section move, which reorders the listing, compares equal.
 fn object_summaries(listing: &PartListing) -> Vec<ObjectSummary> {
-    listing.objects.iter().map(ObjectSummary::of).collect()
+    let mut summaries: Vec<ObjectSummary> = listing.objects.iter().map(ObjectSummary::of).collect();
+    summaries.sort_by(|a, b| a.name.cmp(&b.name));
+    summaries
 }
 
 fn section_summaries(listing: &PartListing) -> Vec<SectionSummary> {

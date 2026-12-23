@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use rpt_save_spike::inspect::{ObjectInfo, PartListing};
 use rpt_save_spike::rpt_file::RptFile;
+use rpt_save_spike::sections::Place;
 use rpt_save_spike::session::{Command, EditSession, ObjectPosition};
 use rpt_save_spike::verify::{self, EditedRecord};
 
@@ -198,4 +199,76 @@ fn timing_align_and_undo() {
         session.undo().unwrap();
     }
     println!("50 undo steps: {:?}", started.elapsed());
+}
+
+fn section_state(session: &EditSession, part: usize, name: &str) -> (i32, usize) {
+    let listed = listing(session, part);
+    let section = listed.sections.iter().find(|section| section.name == name).unwrap();
+    let place = listed.sections.iter().filter(|other| other.area == section.area).position(|other| other.name == name).unwrap();
+    (section.height, place)
+}
+
+fn section_commands() -> Vec<Command> {
+    vec![
+        Command::MoveSection { part: 0, section: "TSection6".into(), place: Place::Before("TSection5".into()) },
+        Command::ResizeSection { part: 0, section: "TSection2".into(), height: 900 },
+        Command::ShiftSection { part: 0, section: "TSection2".into(), dy: 60 },
+    ]
+}
+
+#[test]
+fn section_commands_undo_to_the_opened_bytes_and_save_after_redo() {
+    let path = fixture("Top5USAsubCanada.rpt");
+    let opened = std::fs::read(&path).unwrap();
+    let mut session = EditSession::open(&path).unwrap();
+    for command in section_commands() {
+        session.apply(&command).unwrap();
+    }
+    // An object edit after a move must still be addressed in the opened file's record order.
+    let object = first_movable(&session, 0);
+    session.apply(&nudge(&object, 0, 15)).unwrap();
+    for _ in 0..4 {
+        session.undo().unwrap();
+    }
+    assert_eq!(session.working().bytes, opened);
+    for _ in 0..4 {
+        session.redo().unwrap();
+    }
+
+    let output = temp_dir("sections").join("sections.rpt");
+    let summary = session.save_as(&output, false).unwrap();
+    let sections = &summary.parts[0].sections;
+    let footer = sections.iter().find(|change| change.name == "TSection2").unwrap();
+    assert_eq!((footer.before.height, footer.after.height), (600, 900));
+    let moved = sections.iter().find(|change| change.name == "TSection6").unwrap();
+    assert_eq!((moved.before.place, moved.after.place), (2, 1));
+    assert_eq!(section_state(&session, 0, "TSection6"), (5583, 1));
+}
+
+#[test]
+fn each_section_command_saves_on_its_own() {
+    let path = fixture("Top5USAsubCanada.rpt");
+    let dir = temp_dir("each-section");
+    for (index, command) in section_commands().into_iter().enumerate() {
+        let mut session = EditSession::open(&path).unwrap();
+        if let Command::ShiftSection { .. } = command {
+            session.apply(&section_commands()[1]).unwrap();
+        }
+        session.apply(&command).unwrap();
+        session.save_as(&dir.join(format!("{index}.rpt")), false).unwrap_or_else(|error| panic!("{command:?}: {error:#}"));
+    }
+}
+
+#[test]
+fn a_section_move_does_not_excuse_an_unrelated_change() {
+    let path = fixture("Top5USAsubCanada.rpt");
+    let original = RptFile::open(&path).unwrap();
+    let mut session = EditSession::open(&path).unwrap();
+    session.apply(&section_commands()[0]).unwrap();
+    let object = first_movable(&session, 0);
+    let stray = rpt_save_spike::edit::move_object(session.working(), "main", &object.name, i64::from(object.left), i64::from(object.top + 15)).unwrap();
+    let bytes = rpt_save_spike::save::replace_streams(&session.working().bytes, &stray.replacements).unwrap();
+    let comparison = verify::compare(&original, &RptFile::from_bytes(bytes).unwrap()).unwrap();
+    let error = verify::expect_edits_only(&comparison, &session.edited_records()).unwrap_err();
+    assert!(error.to_string().contains("ObjectPosition"), "{error:#}");
 }

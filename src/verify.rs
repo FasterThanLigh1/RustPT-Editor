@@ -9,6 +9,7 @@ use rpt_reader::StreamId;
 
 use crate::inspect::RecordAddress;
 use crate::rpt_file::{ReportPart, RptFile};
+use crate::structure::{SectionRun, section_runs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamChangeKind {
@@ -32,6 +33,9 @@ pub enum RecordChangeKind {
     ContentChanged,
     /// Only the record's length field differs, because a record nested in it grew or shrank.
     LengthOnly,
+    /// A section's band record whose place among its area's sections changed; its run is
+    /// compared record by record at the new place (design.md D5).
+    Moved,
 }
 
 /// One step of a record path: the record's index among its siblings, and its type.
@@ -175,6 +179,9 @@ pub fn expect_structure(comparison: &Comparison, stream_path: &str, added: usize
     if let Some(nested) = nested {
         bail!("a nested record was added or removed: {}", path_label(nested));
     }
+    if let Some(moved) = comparison.records.iter().find(|record| record.kind == RecordChangeKind::Moved) {
+        bail!("a section moved: {}", path_label(moved));
+    }
     if count(RecordChangeKind::Added) != added || count(RecordChangeKind::Removed) != removed {
         bail!("expected {added} added and {removed} removed top-level records, found: {}", summarize(comparison));
     }
@@ -250,7 +257,7 @@ pub fn expect_edits_only(comparison: &Comparison, edited: &[EditedRecord]) -> Re
     }
     for change in &comparison.records {
         let allowed = match change.kind {
-            RecordChangeKind::ContentChanged => edited.iter().any(|record| same_record(change, record)),
+            RecordChangeKind::ContentChanged | RecordChangeKind::Moved => edited.iter().any(|record| same_record(change, record)),
             RecordChangeKind::LengthOnly => edited.iter().any(|record| encloses_edited(change, record)),
             RecordChangeKind::Added | RecordChangeKind::Removed => false,
         };
@@ -276,6 +283,8 @@ fn compare_parts(before: &ReportPart, after: &ReportPart) -> Vec<RecordChange> {
     else {
         return Vec::new();
     };
+    let (old_roots, new_roots) = (old.record_tree(), new.record_tree());
+    let order = section_order(&old_roots, old.logical_bytes(), &new_roots, new.logical_bytes());
     let mut walk = TreeDiff {
         report: before.label.clone(),
         stream_path: before.stream_path.clone(),
@@ -283,8 +292,102 @@ fn compare_parts(before: &ReportPart, after: &ReportPart) -> Vec<RecordChange> {
         after: new.logical_bytes(),
         changes: Vec::new(),
     };
-    walk.children(&old.record_tree(), &new.record_tree(), &[]);
+    match order {
+        Some(order) => {
+            for (index, rtype) in moved_bands(&old_roots, old.logical_bytes(), &new_roots, new.logical_bytes()) {
+                walk.push(vec![RecordStep { index, rtype }], RecordChangeKind::Moved, Vec::new());
+            }
+            let reordered: Vec<RecordNode> = order.iter().map(|&index| new_roots[index].clone()).collect();
+            walk.children(&old_roots, &reordered, &[]);
+        }
+        None => walk.children(&old_roots, &new_roots, &[]),
+    }
     walk.changes
+}
+
+/// For each top-level record of `before`, the index of the same record in `after`, when `after`
+/// holds the same records with whole section runs reordered. `None` when nothing was reordered or
+/// the runs do not pair up by section name.
+fn section_order(before: &[RecordNode], before_bytes: &[u8], after: &[RecordNode], after_bytes: &[u8]) -> Option<Vec<usize>> {
+    if before.len() != after.len() {
+        return None;
+    }
+    let old_runs = section_runs(before, before_bytes);
+    let new_runs = section_runs(after, after_bytes);
+    let names_unique = new_runs.iter().enumerate().all(|(i, (name, _))| new_runs[..i].iter().all(|(other, _)| other != name));
+    if old_runs.len() != new_runs.len() || !names_unique {
+        return None;
+    }
+    let mut in_new_run = vec![false; after.len()];
+    for (_, section) in &new_runs {
+        in_new_run[section.run.first..=section.run.last].fill(true);
+    }
+    let mut lone_records = (0..after.len()).filter(|&index| !in_new_run[index]);
+    let mut order = Vec::with_capacity(before.len());
+    let mut index = 0;
+    while index < before.len() {
+        match old_runs.iter().find(|(_, section)| section.run.first == index) {
+            Some((name, old)) => {
+                let (_, new) = new_runs.iter().find(|(other, _)| other == name)?;
+                if new.run.record_count() != old.run.record_count() {
+                    return None;
+                }
+                order.extend(new.run.first..=new.run.last);
+                index = old.run.last + 1;
+            }
+            None => {
+                order.push(lone_records.next()?);
+                index += 1;
+            }
+        }
+    }
+    let reordered = order.iter().enumerate().any(|(old, &new)| old != new);
+    reordered.then_some(order)
+}
+
+/// The band records, as `before` root indexes, of the sections whose area or place in it changed.
+/// Only meaningful when [`section_order`] found a pure reorder, so area records keep their indexes.
+fn moved_bands(before: &[RecordNode], before_bytes: &[u8], after: &[RecordNode], after_bytes: &[u8]) -> Vec<(usize, u16)> {
+    let places = |runs: &[(String, SectionRun)]| -> Vec<(String, usize, usize)> {
+        runs.iter()
+            .map(|(name, section)| {
+                let place = runs.iter().filter(|(_, other)| other.area == section.area && other.run.first < section.run.first).count();
+                (name.clone(), section.area, place)
+            })
+            .collect()
+    };
+    let old_runs = section_runs(before, before_bytes);
+    let new_places = places(&section_runs(after, after_bytes));
+    old_runs
+        .iter()
+        .zip(places(&old_runs))
+        .filter(|(_, (name, area, place))| {
+            new_places.iter().any(|(other, new_area, new_place)| other == name && (new_area, new_place) != (area, place))
+        })
+        .map(|((_, section), _)| (section.run.first, before[section.run.first].rtype))
+        .collect()
+}
+
+/// `edited`, given as paths in `after`, renumbered to the same records' places in `before` when
+/// `after` reorders sections.
+pub fn paths_in_before(before: &ReportPart, after: &ReportPart, edited: Vec<EditedRecord>) -> Vec<EditedRecord> {
+    let (Some(old), Some(new)) = (before.rpt.stream(&StreamId::Contents), after.rpt.stream(&StreamId::Contents)) else {
+        return edited;
+    };
+    let Some(order) = section_order(&old.record_tree(), old.logical_bytes(), &new.record_tree(), new.logical_bytes()) else {
+        return edited;
+    };
+    edited
+        .into_iter()
+        .map(|mut record| {
+            if let Some(top) = record.path.first_mut()
+                && let Some(old_index) = order.iter().position(|&new_index| new_index == top.0)
+            {
+                top.0 = old_index;
+            }
+            record
+        })
+        .collect()
 }
 
 struct TreeDiff<'a> {
@@ -516,6 +619,7 @@ pub fn render(comparison: &Comparison, show_text: bool) -> String {
             RecordChangeKind::Removed => "removed",
             RecordChangeKind::ContentChanged => "content changed",
             RecordChangeKind::LengthOnly => "length only",
+            RecordChangeKind::Moved => "moved",
         };
         let _ = writeln!(out, "record {} [{}]: {kind}", path_label(record), record.stream_path);
         for field in &record.fields {

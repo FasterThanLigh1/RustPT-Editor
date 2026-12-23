@@ -12,7 +12,7 @@ cargo test
 
 ## Viewer
 
-`app/` holds RPT Viewer, a desktop app (Tauri 2 + Vue 3). It shows a report's design view and a page preview with data from an ADO.NET DataSet XML file, and exports the preview to PDF. Build steps for macOS and Windows are in `BUILD.md`.
+`app/` holds RPT Designer, a desktop app (Tauri 2 + Vue 3). It edits a report in a design view, previews it with data from an ADO.NET DataSet XML file, and exports the preview to PDF. Build steps for macOS and Windows are in `BUILD.md`.
 
 It also does basic editing, limited to what passed a save test in Crystal Reports:
 - Move, resize, align and nudge text objects, field headings and fields. Every other kind is locked.

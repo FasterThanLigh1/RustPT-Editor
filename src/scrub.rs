@@ -43,7 +43,7 @@ pub fn expect_scrub_only(comparison: &Comparison) -> Result<()> {
         let allowed = match record.kind {
             RecordChangeKind::ContentChanged => record.rtype() == REIMPORT_INFO,
             RecordChangeKind::LengthOnly => reimport_changes.iter().any(|target| record.encloses(target)),
-            RecordChangeKind::Added | RecordChangeKind::Removed => false,
+            RecordChangeKind::Added | RecordChangeKind::Removed | RecordChangeKind::Moved => false,
         };
         if !allowed {
             bail!("scrub changed a record it must not touch: {}", crate::verify::path_label(record));

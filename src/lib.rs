@@ -6,6 +6,7 @@ pub mod inspect;
 pub mod rpt_file;
 pub mod save;
 pub mod scrub;
+pub mod sections;
 pub mod session;
 pub mod structure;
 pub mod verify;

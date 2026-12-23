@@ -1,6 +1,6 @@
-# Building RPT Viewer
+# Building RPT Designer
 
-RPT Viewer lives in `app/`: the Vue frontend in `app/src`, the Rust side in `app/src-tauri`. The builds are unsigned.
+RPT Designer lives in `app/`: the Vue frontend in `app/src`, the Rust side in `app/src-tauri`. The builds are unsigned.
 
 ## Prerequisites
 
@@ -33,13 +33,27 @@ npm run tauri build
 
 The output is under `target/release/bundle/` at the repository root:
 
-- macOS: `macos/RPT Viewer.app` and `dmg/RPT Viewer_0.1.0_*.dmg`
-- Windows: `msi/RPT Viewer_0.1.0_x64_en-US.msi` and `nsis/RPT Viewer_0.1.0_x64-setup.exe`
+- macOS: `macos/RPT Designer.app` and `dmg/RPT Designer_0.1.0_*.dmg`
+- Windows: `msi/RPT Designer_0.1.0_x64_en-US.msi` and `nsis/RPT Designer_0.1.0_x64-setup.exe`
 
 Because the builds are unsigned:
 
 - On macOS, the first launch needs right-click › Open.
 - On Windows, SmartScreen shows "Windows protected your PC". Choose More info › Run anyway.
+
+## Release on GitHub
+
+`.github/workflows/release.yml` builds the Windows x64 and macOS Apple Silicon installers and attaches them to a draft GitHub Release.
+
+1. Set the same new version in `app/src-tauri/tauri.conf.json` and `app/src-tauri/Cargo.toml`, then commit and push.
+2. Tag and push the tag:
+
+   ```sh
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+
+3. Wait for the Release workflow in the Actions tab, then open Releases, check the draft and choose Publish.
 
 ## Tests
 

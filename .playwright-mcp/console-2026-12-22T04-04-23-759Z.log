@@ -57,3 +57,299 @@
     at flushOnAppMount (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:2155:3)
     at render (http://localhost:5173/node_modules/.vite/deps/vue.js?v=d40e21b0:6308:3)
 [42705360ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5173/@vite/client:1082
+[44243553ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44243613ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44243631ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44243714ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/favicon.ico:1
+[44262207ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/src/App.vue:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+    at invokeArrayFns (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:75:45)
+[44262207ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/src/App.vue:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+    at invokeArrayFns (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:75:45)
+[44262207ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_webview.js?v=3ce359c5:655:5
+    at http://localhost:5199/src/App.vue:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+[44264783ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+    at invokeArrayFns (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:75:45)
+[44264783ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+    at invokeArrayFns (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:75:45)
+[44264783ms] TypeError: Cannot read properties of undefined (reading 'unregisterListener')
+    at _unlisten (http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:97:42)
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_event.js?v=9c01468b:142:22
+    at http://localhost:5199/node_modules/.vite/deps/@tauri-apps_api_webview.js?v=3ce359c5:655:5
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:36
+    at Array.forEach (<anonymous>)
+    at http://localhost:5199/src/App.vue?t=1797956525922:179:18
+    at http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4103:87
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:17)
+    at callWithAsyncErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2002:15)
+    at hook.__weh.hook.__weh (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:4092:16)
+[44302039ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44302046ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44302049ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44303844ms] [WARNING] [Vue warn]: Unhandled error during execution of render function 
+  at <FormulaEditor ref="formulaEditor" key="0-total" formula= {name: total, text: {Products.price} * {Products.qty}, syntax: Crystal}  ... > 
+  at <App> @ http://localhost:5199/@vite/client:364
+[44303845ms] [WARNING] [Vue warn]: Unhandled error during execution of component update 
+  at <FormulaEditor ref="formulaEditor" key="0-total" formula= {name: total, text: {Products.price} * {Products.qty}, syntax: Crystal}  ... > 
+  at <App> @ http://localhost:5199/@vite/client:364
+[44303848ms] TypeError: Cannot read properties of null (reading 'length')
+    at Proxy._sfc_render (http://localhost:5199/src/components/FormulaEditor.vue?t=1797956528526:138:19)
+    at renderComponentRoot (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:5067:35)
+    at ReactiveEffect.componentUpdateFn [as fn] (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:5989:22)
+    at ReactiveEffect.run (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:488:16)
+    at ReactiveEffect.runIfDirty (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:515:27)
+    at callWithErrorHandling (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:1995:31)
+    at flushJobs (http://localhost:5199/node_modules/.vite/deps/vue.js?v=c00e4ea0:2170:5)
+[44311265ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44311267ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44311271ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44318691ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5199/@vite/client:1082
+[44764315ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44764388ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44764415ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44769242ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44769253ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44769258ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44791504ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[44791507ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44791510ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[44800139ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5199/@vite/client:1082
+[78046732ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ :3
+[78046750ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[78046941ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:5
+[78046941ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[78047042ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:5
+[78047042ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[78047346ms] [LOG] ResponsiveVoice r1.8.3 @ https://his.hiucare.vn/scripts/responsivevoice.js:34
+[78047347ms] [LOG] isHidden: false @ https://his.hiucare.vn/scripts/responsivevoice.js:340
+[78047347ms] [LOG] Prerender: false @ https://his.hiucare.vn/scripts/responsivevoice.js:341
+[78047379ms] [LOG] Configuring @ https://his.hiucare.vn/scripts/responsivevoice.js:402
+[78047592ms] [LOG] Voice support NOT ready @ https://his.hiucare.vn/scripts/responsivevoice.js:144
+[78047692ms] [LOG] Voice support NOT ready @ https://his.hiucare.vn/scripts/responsivevoice.js:144
+[78047793ms] [LOG] RV: Voice support ready @ https://his.hiucare.vn/scripts/responsivevoice.js:144
+[78106165ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ :3
+[78106167ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[78106304ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:5
+[78106305ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[78106429ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:5
+[78106431ms] SyntaxError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[78106519ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://hisdev.hiucare.vn/scripts/responsivevoice.js:1
+[78112568ms] [WARNING] Mixed Content: The page at 'https://hisdev.hiucare.vn/' was loaded over HTTPS, but requested an insecure resource 'http://10.136.20.2:8082/api/ai-ngoai'. This content should also be served over HTTPS. @ https://hisdev.hiucare.vn/assets/index-DOaqOxI3.js:2
+[78112572ms] [WARNING] Mixed Content: The page at 'https://hisdev.hiucare.vn/' was loaded over HTTPS, but requested an insecure XMLHttpRequest endpoint 'http://10.136.20.2:8082//api/notifications/unread'. This content should also be served over HTTPS. @ https://hisdev.hiucare.vn/assets/index-DOaqOxI3.js:2
+[78112596ms] [WARNING] Mixed Content: The page at 'https://hisdev.hiucare.vn/' was loaded over HTTPS, but requested an insecure resource 'http://10.136.20.2:8082/health/version'. This content should also be served over HTTPS. @ https://hisdev.hiucare.vn/assets/index-DOaqOxI3.js:2
+[78112710ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://hisdev.hiucare.vn/health/version:1
+[78112710ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ https://hisdev.hiucare.vn/api/userlogs/query?userId=10503&from=2026-12-23&to=2026-12-23&page=1&pageSize=99999:1
+[78112949ms] [ERROR] WebSocket connection to 'wss://hisdev.hiucare.vn/callhub?userId=10503&userName=it&access_token=eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjQzNGQ4ODA4MTIzOTYzZGMifQ.eyJzdWIiOiIxMDUwMyIsInVzZXJpZCI6Iml0IiwiaG90ZW4iOiJpdCIsIm1hYnYiOiI3MDEuNi40OSIsImlhdCI6MTc5Nzk5MDM3NiwiZXhwIjoxNzk4MDE5MTc2fQ.ghGcvvzpPuRJbFlnx3S7KjY9ti6OrqAE_hFAYUkx9P-254FE-ArZFrx01ISngI-NvR2pYE5LLHOAFg_7vsBZXEigWjaazW_gHgFsfa1SJIdRJ3dKPuQ0e5-q4ZVc7gNeVqhjzp6MZ6Q0HEsullt6C8ctpmqot8ReQGSG0Szi5MFOFvl9uLASPQEXeMMwPMJpDU-mwsZ4WwD57xb0MPfRnxe7z5I-9XYU2Oirm44KRXRw_2W6MBqlKeGGWpGO_vSHMmCD7PUbsWZZfEMvPzlHTECYxy0QDkXeuHiSIGryVbYCEz-uOpX_Dth3ymBWPkg-HgkF29T5WMEuHwzI0utYj0Vyi6Rx3jfzhtG7LxRZoxfXzpvaKvBBj2ECPq6auBG5b6ti2-c21udmdTlYIoc8oMbl6yrmXjNV8WlS4qz9qCbDfHFJwInZxJXD9K1yw2ML891SvisuwaaHChACh_4i75U14nrhfZpb0p7J2ZpKQtwxgauWEYVJUMD6LWyRv-OJ' failed: Error during WebSocket handshake: Unexpected response code: 400 @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78112951ms] [INFO] [2026-12-23T01:46:16.708Z] Information: (WebSockets transport) There was an error with the transport. @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78112951ms] [ERROR] [2026-12-23T01:46:16.709Z] Error: Failed to start the connection: Error: WebSocket failed to connect. The connection could not be found on the server, either the endpoint may not be a SignalR endpoint, the connection ID is not present on the server, or there is a proxy blocking WebSockets. If you have multiple servers check that sticky sessions are enabled. @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78112951ms] [WARNING] [SignalR] Connect failed: Error: WebSocket failed to connect. The connection could not be found on the server, either the endpoint may not be a SignalR endpoint, the connection ID is not present on the server, or there is a proxy blocking WebSockets. If you have multiple servers check that sticky sessions are enabled.
+    at c.onclose (https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1:39092) @ https://hisdev.hiucare.vn/assets/pdf-X0ZP9BPJ.js:92
+[78112951ms] [WARNING] [SignalR] Connect failed: Error: WebSocket failed to connect. The connection could not be found on the server, either the endpoint may not be a SignalR endpoint, the connection ID is not present on the server, or there is a proxy blocking WebSockets. If you have multiple servers check that sticky sessions are enabled.
+    at c.onclose (https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1:39092) @ https://hisdev.hiucare.vn/assets/pdf-X0ZP9BPJ.js:92
+[78193299ms] [ERROR] WebSocket connection to 'wss://hisdev.hiucare.vn/callhub?userId=10503&userName=it&access_token=eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IjQzNGQ4ODA4MTIzOTYzZGMifQ.eyJzdWIiOiIxMDUwMyIsInVzZXJpZCI6Iml0IiwiaG90ZW4iOiJpdCIsIm1hYnYiOiI3MDEuNi40OSIsImlhdCI6MTc5Nzk5MDM3NiwiZXhwIjoxNzk4MDE5MTc2fQ.ghGcvvzpPuRJbFlnx3S7KjY9ti6OrqAE_hFAYUkx9P-254FE-ArZFrx01ISngI-NvR2pYE5LLHOAFg_7vsBZXEigWjaazW_gHgFsfa1SJIdRJ3dKPuQ0e5-q4ZVc7gNeVqhjzp6MZ6Q0HEsullt6C8ctpmqot8ReQGSG0Szi5MFOFvl9uLASPQEXeMMwPMJpDU-mwsZ4WwD57xb0MPfRnxe7z5I-9XYU2Oirm44KRXRw_2W6MBqlKeGGWpGO_vSHMmCD7PUbsWZZfEMvPzlHTECYxy0QDkXeuHiSIGryVbYCEz-uOpX_Dth3ymBWPkg-HgkF29T5WMEuHwzI0utYj0Vyi6Rx3jfzhtG7LxRZoxfXzpvaKvBBj2ECPq6auBG5b6ti2-c21udmdTlYIoc8oMbl6yrmXjNV8WlS4qz9qCbDfHFJwInZxJXD9K1yw2ML891SvisuwaaHChACh_4i75U14nrhfZpb0p7J2ZpKQtwxgauWEYVJUMD6LWyRv-OJ' failed: Error during WebSocket handshake: Unexpected response code: 400 @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78193299ms] [INFO] [2026-12-23T01:47:37.058Z] Information: (WebSockets transport) There was an error with the transport. @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78193299ms] [ERROR] [2026-12-23T01:47:37.058Z] Error: Failed to start the connection: Error: WebSocket failed to connect. The connection could not be found on the server, either the endpoint may not be a SignalR endpoint, the connection ID is not present on the server, or there is a proxy blocking WebSockets. If you have multiple servers check that sticky sessions are enabled. @ https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1
+[78193300ms] [WARNING] [SignalR] Connect failed: Error: WebSocket failed to connect. The connection could not be found on the server, either the endpoint may not be a SignalR endpoint, the connection ID is not present on the server, or there is a proxy blocking WebSockets. If you have multiple servers check that sticky sessions are enabled.
+    at c.onclose (https://hisdev.hiucare.vn/assets/signalr-BgBFO90o.js:1:39092) @ https://hisdev.hiucare.vn/assets/pdf-X0ZP9BPJ.js:92
+[79346152ms] [ERROR] Failed to load resource: net::ERR_NAME_NOT_RESOLVED @ https://hisdev.hiucare.vn/graphql:1
+[82567989ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[82568070ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82568088ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82630031ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[82630031ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82630031ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82664137ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[82664140ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82664142ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82674793ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[82674815ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82674824ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[82681778ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:5199/@vite/client:1082

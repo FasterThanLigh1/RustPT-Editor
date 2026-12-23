@@ -22,6 +22,8 @@ pub enum Expectation {
     ScrubOnly,
     EditsOnly(Vec<verify::EditedRecord>),
     Structure(crate::structure::StructureCheck),
+    /// A section edit: only the listed records change, and the listing shows only the change.
+    Sections { edited: Vec<verify::EditedRecord>, check: crate::structure::StructureCheck },
 }
 
 impl Expectation {
@@ -36,6 +38,15 @@ impl Expectation {
             Expectation::Structure(check) => {
                 verify::expect_structure(comparison, &check.stream_path, check.added_records, check.removed_records)
             }
+            Expectation::Sections { edited, .. } => verify::expect_edits_only(comparison, edited),
+        }
+    }
+
+    /// The listing check an add, delete or section edit also has to pass.
+    pub fn listing_check(&self) -> Option<&crate::structure::StructureCheck> {
+        match self {
+            Expectation::Structure(check) | Expectation::Sections { check, .. } => Some(check),
+            _ => None,
         }
     }
 }
@@ -150,7 +161,7 @@ pub fn save_edit(
         let after = RptFile::from_bytes(new_bytes.to_vec()).context("the edited output does not re-open")?;
         let comparison = verify::compare(before, &after)?;
         planned.expectation.check(&comparison).context("the edited output failed its check")?;
-        if let Expectation::Structure(check) = &planned.expectation {
+        if let Some(check) = planned.expectation.listing_check() {
             check.check_listing(before, &after).context("the edited output failed its listing check")?;
         }
         Ok(())

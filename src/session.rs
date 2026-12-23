@@ -13,6 +13,8 @@ use crate::edit::{self, Expectation};
 use crate::inspect::{ObjectInfo, PartListing, RecordAddress};
 use crate::rpt_file::{ReportPart, RptFile};
 use crate::save::{self, StreamReplacement};
+use crate::sections::{Place, SectionEdit};
+use crate::sections;
 use crate::verify::{self, EditedRecord, RecordChangeKind};
 
 pub const MAX_HISTORY: usize = 200;
@@ -28,6 +30,9 @@ pub enum Command {
     Resize { part: usize, name: String, left: i32, top: i32, width: i32, height: i32 },
     SetText { part: usize, name: String, run: usize, text: String },
     SetFormula { part: usize, formula: String, text: String },
+    ResizeSection { part: usize, section: String, height: i32 },
+    MoveSection { part: usize, section: String, place: Place },
+    ShiftSection { part: usize, section: String, dy: i32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -88,12 +93,30 @@ pub struct FormulaChange {
     pub after: String,
 }
 
+/// A section's height and its place among the sections of its area, counted from 0.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectionState {
+    pub height: i32,
+    pub place: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SectionChange {
+    pub name: String,
+    pub kind: String,
+    pub before: SectionState,
+    pub after: SectionState,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartChanges {
     pub part: String,
     pub objects: Vec<ObjectChange>,
     pub formulas: Vec<FormulaChange>,
+    pub sections: Vec<SectionChange>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -123,6 +146,11 @@ impl EditSession {
         &self.working
     }
 
+    /// The records the session edited, as paths in the opened file; Save As accepts changes only in these.
+    pub fn edited_records(&self) -> Vec<EditedRecord> {
+        self.edited.iter().cloned().collect()
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -147,15 +175,19 @@ impl EditSession {
 
     /// Checks and applies a command; a refused command changes nothing.
     pub fn apply(&mut self, command: &Command) -> Result<()> {
-        let (part_index, patches) = self.plan(command)?;
+        let part_index = command_part(command);
+        if !self.part_is_editable(part_index) {
+            bail!("this subreport cannot be edited: its streams do not line up with the subreport list");
+        }
         let part = &self.working.parts[part_index];
-        let owned: PlannedPatches = patches;
-        let borrowed: Vec<edit::RecordPatch> = owned.iter().map(|(address, fields)| (*address, fields.as_slice())).collect();
-        let replacement = edit::patch_records(part, &borrowed)?;
-        let edited: Vec<EditedRecord> = owned
-            .iter()
-            .map(|(address, _)| verify::address_path(part, *address).ok_or_else(|| anyhow!("record not found")))
-            .collect::<Result<_>>()?;
+        let SectionEdit { replacement, edited } = match command {
+            Command::ResizeSection { section, height, .. } => sections::resize(part, section, *height)?,
+            Command::MoveSection { section, place, .. } => sections::move_to(part, section, place)?,
+            Command::ShiftSection { section, dy, .. } => sections::shift(part, section, *dy)?,
+            _ => self.patch(part, command)?,
+        };
+        // Paths are kept in the opened file's record order, which earlier section moves may differ from.
+        let edited = verify::paths_in_before(&self.original.parts[part_index], part, edited);
 
         let new_bytes = save::replace_streams(&self.working.bytes, &[replacement])?;
         let new_file = RptFile::from_bytes(new_bytes).context("the edited report does not re-open")?;
@@ -183,12 +215,18 @@ impl EditSession {
         Ok(())
     }
 
-    fn plan(&self, command: &Command) -> Result<(usize, PlannedPatches)> {
-        let part_index = command_part(command);
-        if !self.part_is_editable(part_index) {
-            bail!("this subreport cannot be edited: its streams do not line up with the subreport list");
-        }
-        let part = &self.working.parts[part_index];
+    fn patch(&self, part: &ReportPart, command: &Command) -> Result<SectionEdit> {
+        let patches = Self::plan(part, command)?;
+        let borrowed: Vec<edit::RecordPatch> = patches.iter().map(|(address, fields)| (*address, fields.as_slice())).collect();
+        let replacement = edit::patch_records(part, &borrowed)?;
+        let edited = patches
+            .iter()
+            .map(|(address, _)| verify::address_path(part, *address).ok_or_else(|| anyhow!("record not found")))
+            .collect::<Result<_>>()?;
+        Ok(SectionEdit { replacement, edited })
+    }
+
+    fn plan(part: &ReportPart, command: &Command) -> Result<PlannedPatches> {
         let listing = PartListing::of(part);
         let patches = match command {
             Command::Move { objects, .. } => {
@@ -229,8 +267,11 @@ impl EditSession {
                 check_string(&target.text, text)?;
                 vec![(target.record, vec![("text", FieldEdit::Text(text.clone()))])]
             }
+            Command::ResizeSection { .. } | Command::MoveSection { .. } | Command::ShiftSection { .. } => {
+                unreachable!("section commands are planned in sections.rs")
+            }
         };
-        Ok((part_index, patches))
+        Ok(patches)
     }
 
     /// Writes the working copy to `output` only if the re-opened output differs from the opened
@@ -286,7 +327,10 @@ fn command_part(command: &Command) -> usize {
         Command::Move { part, .. }
         | Command::Resize { part, .. }
         | Command::SetText { part, .. }
-        | Command::SetFormula { part, .. } => *part,
+        | Command::SetFormula { part, .. }
+        | Command::ResizeSection { part, .. }
+        | Command::MoveSection { part, .. }
+        | Command::ShiftSection { part, .. } => *part,
     }
 }
 
@@ -354,7 +398,23 @@ fn part_changes(before: &ReportPart, after: &ReportPart) -> Option<PartChanges> 
             (now.text != was.text).then(|| FormulaChange { name: was.name.clone(), before: was.text.clone(), after: now.text.clone() })
         })
         .collect();
-    (!objects.is_empty() || !formulas.is_empty()).then(|| PartChanges { part: before.label.clone(), objects, formulas })
+    let sections: Vec<SectionChange> = old
+        .sections
+        .iter()
+        .filter_map(|was| {
+            let now = new.sections.iter().find(|now| now.name == was.name)?;
+            let (before, after) = (section_state(&old, &was.name)?, section_state(&new, &now.name)?);
+            (before != after).then(|| SectionChange { name: was.name.clone(), kind: was.kind.clone(), before, after })
+        })
+        .collect();
+    let changed = !objects.is_empty() || !formulas.is_empty() || !sections.is_empty();
+    changed.then(|| PartChanges { part: before.label.clone(), objects, formulas, sections })
+}
+
+fn section_state(listing: &PartListing, name: &str) -> Option<SectionState> {
+    let section = listing.sections.iter().find(|section| section.name == name)?;
+    let place = listing.sections.iter().filter(|other| other.area == section.area).position(|other| other.name == name)?;
+    Some(SectionState { height: section.height, place })
 }
 
 fn object_change(was: &ObjectInfo, now: &ObjectInfo) -> Option<ObjectChange> {

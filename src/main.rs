@@ -4,10 +4,11 @@ use std::process::ExitCode;
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 
-use rpt_save_spike::edit::{self, Expectation, PlannedEdit};
+use rpt_save_spike::edit::{self, PlannedEdit};
 use rpt_save_spike::rpt_file::RptFile;
 use rpt_save_spike::session::Bounds;
 use rpt_save_spike::batch::{self, Outcome};
+use rpt_save_spike::sections::{self, Place};
 use rpt_save_spike::{inspect, save, scrub, structure, verify};
 
 #[derive(Parser)]
@@ -148,6 +149,41 @@ enum Command {
         #[arg(long)]
         name: Option<String>,
     },
+    /// Set a section's height (twips).
+    ResizeSection {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        section: String,
+        #[arg(long)]
+        height: i32,
+    },
+    /// Move a section before or after another section of the same area.
+    MoveSection {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        section: String,
+        #[arg(long, conflicts_with = "after", required_unless_present = "after")]
+        before: Option<String>,
+        #[arg(long)]
+        after: Option<String>,
+    },
+    /// Move every object in a section up (negative) or down (twips).
+    ShiftSection {
+        #[command(flatten)]
+        files: InOut,
+        #[arg(long)]
+        report: String,
+        #[arg(long)]
+        section: String,
+        #[arg(long, allow_hyphen_values = true)]
+        dy: i32,
+    },
     /// Clear author metadata; warn about what still needs a manual check.
     Scrub {
         #[command(flatten)]
@@ -213,7 +249,10 @@ impl Command {
             | Command::AddText { files, .. }
             | Command::AddField { files, .. }
             | Command::Delete { files, .. }
-            | Command::AddSection { files, .. } => &files.input,
+            | Command::AddSection { files, .. }
+            | Command::ResizeSection { files, .. }
+            | Command::MoveSection { files, .. }
+            | Command::ShiftSection { files, .. } => &files.input,
         }
     }
 }
@@ -291,6 +330,20 @@ fn run(command: Command) -> Result<ExitCode> {
         Command::AddSection { files, report, after, height, name } => {
             apply(&files, |file| structure::add_section(file, &report, &after, height, name.as_deref()))
         }
+        Command::ResizeSection { files, report, section, height } => {
+            apply(&files, |file| sections::plan_resize(file, &report, &section, height))
+        }
+        Command::MoveSection { files, report, section, before, after } => {
+            let place = match (before, after) {
+                (Some(target), _) => Place::Before(target),
+                (None, Some(target)) => Place::After(target),
+                (None, None) => unreachable!("clap requires --before or --after"),
+            };
+            apply(&files, |file| sections::plan_move(file, &report, &section, &place))
+        }
+        Command::ShiftSection { files, report, section, dy } => {
+            apply(&files, |file| sections::plan_shift(file, &report, &section, dy))
+        }
     }
 }
 
@@ -300,7 +353,7 @@ fn apply(files: &InOut, plan: impl FnOnce(&RptFile) -> Result<PlannedEdit>) -> R
     let planned = plan(&before).with_context(|| files.input.display().to_string())?;
     edit::save_edit(&files.input, &before, &planned, &files.output, files.force)
         .with_context(|| files.input.display().to_string())?;
-    if let Expectation::Structure(check) = &planned.expectation {
+    if let Some(check) = planned.expectation.listing_check() {
         println!("{}", check.describe());
     }
     println!("wrote {}", files.output.display());

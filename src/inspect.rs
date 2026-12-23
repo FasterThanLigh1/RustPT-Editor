@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use rpt_reader::fields::{self, FieldValue};
-use rpt_reader::model::{ReportObject, ReportObjectKind};
+use rpt_reader::model::{DrawingShape, ReportObject, ReportObjectKind};
 use rpt_reader::raw::{Dialect, RecordNode};
 use rpt_reader::StreamId;
 
@@ -52,6 +52,8 @@ pub struct ObjectInfo {
     pub source: Option<String>,
     /// The section a line or box ends in.
     pub end_section: Option<String>,
+    /// A line's or box's far-corner y, measured from the top of its end section.
+    pub end_bottom: Option<i32>,
     /// `None` when the records found for this name do not agree with the decoded model.
     pub records: Option<ObjectRecords>,
 }
@@ -67,6 +69,8 @@ pub struct SectionInfo {
     pub kind: String,
     pub name: String,
     pub height: i32,
+    /// The index of the area holding the section, counted in layout order.
+    pub area: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -92,19 +96,21 @@ impl PartListing {
             report.report_definition.areas.iter().flat_map(|area| &area.sections).map(|section| section.name.as_str()).collect();
         let mut sections = Vec::new();
         let mut objects = Vec::new();
-        for area in &report.report_definition.areas {
+        for (area_index, area) in report.report_definition.areas.iter().enumerate() {
             for section in &area.sections {
                 let section_index = sections.len();
                 sections.push(SectionInfo {
                     kind: format!("{:?}", section.kind),
                     name: section.name.clone(),
                     height: section.height.0,
+                    area: area_index,
                 });
                 for object in &section.objects {
                     let mut info = describe_object(section_index, &section.name, object, &segments);
                     info.end_section = end_section_index(object)
                         .and_then(|index| section_names.get(usize::from(index)))
                         .map(|name| name.to_string());
+                    info.end_bottom = drawing_shape(object).map(|shape| shape.bottom.0);
                     objects.push(info);
                 }
             }
@@ -234,16 +240,21 @@ fn describe_object(section_index: usize, section: &str, object: &ReportObject, s
             _ => None,
         },
         end_section: None,
+        end_bottom: None,
         records,
     }
 }
 
-fn end_section_index(object: &ReportObject) -> Option<u16> {
+fn drawing_shape(object: &ReportObject) -> Option<&DrawingShape> {
     match &object.kind {
-        ReportObjectKind::Line(line) => Some(line.shape.end_section_index),
-        ReportObjectKind::Box(shape) => Some(shape.shape.end_section_index),
+        ReportObjectKind::Line(line) => Some(&line.shape),
+        ReportObjectKind::Box(shape) => Some(&shape.shape),
         _ => None,
     }
+}
+
+fn end_section_index(object: &ReportObject) -> Option<u16> {
+    drawing_shape(object).map(|shape| shape.end_section_index)
 }
 
 fn runs_agree(object: &ReportObject, segment_runs: &[TextRunInfo]) -> bool {
@@ -376,7 +387,7 @@ fn render_part(out: &mut String, part: &ReportPart, show_text: bool) {
         listing.formulas.len(),
     );
     for (section_index, section) in listing.sections.iter().enumerate() {
-        let _ = writeln!(out, "  section {} \"{}\" height={}", section.kind, section.name, section.height);
+        let _ = writeln!(out, "  section {} \"{}\" height={} area={}", section.kind, section.name, section.height, section.area);
         for object in listing.objects.iter().filter(|object| object.section_index == section_index) {
             render_object(out, object, show_text);
         }
@@ -397,10 +408,14 @@ fn render_object(out: &mut String, object: &ObjectInfo, show_text: bool) {
         .unwrap_or_else(|| "-".to_string());
     let editable = if object.records.is_some() { "" } else { "  (not editable)" };
     let source = object.source.as_ref().map(|source| format!(" source={source}")).unwrap_or_default();
+    let end = match (&object.end_section, object.end_bottom) {
+        (Some(section), Some(bottom)) => format!(" end={section}@{bottom}"),
+        _ => String::new(),
+    };
     let _ = writeln!(
         out,
-        "    object {} kind={} left={} top={} width={} height={} font={}{}{}",
-        object.name, object.kind, object.left, object.top, object.width, object.height, font, source, editable
+        "    object {} kind={} left={} top={} width={} height={} font={}{}{}{}",
+        object.name, object.kind, object.left, object.top, object.width, object.height, font, source, end, editable
     );
     if show_text {
         for (index, run) in object.text_runs.iter().enumerate() {

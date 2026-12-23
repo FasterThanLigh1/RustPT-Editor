@@ -205,6 +205,54 @@ fn unknown_targets_and_nul_are_refused_without_output() {
 }
 
 #[test]
+fn section_commands_print_one_line_and_refuse_without_output() {
+    let dir = tempfile_dir();
+    let input = fixture(CANADA);
+    let output = dir.join("section.rpt");
+    let (input_path, output_path) = (path_str(&input), path_str(&output));
+    let base = |command: &'static str| vec![command, input_path, output_path, "--report", "main"];
+
+    let mut resize = base("resize-section");
+    resize.extend(["--section", "TSection2", "--height", "900"]);
+    assert_edit(&resize, &input, &output, "Contents");
+    std::fs::remove_file(&output).unwrap();
+    let mut shift = base("shift-section");
+    shift.extend(["--section", "TSection2", "--dy", "-60"]);
+    assert!(text(&rpt(&shift)).starts_with("shifted TSection2 by -60 twips"));
+    std::fs::remove_file(&output).unwrap();
+    let mut moved = base("move-section");
+    moved.extend(["--section", "TSection6", "--before", "TSection5"]);
+    let report = assert_edit(&moved, &input, &output, "Contents");
+    assert!(report.contains("ReportHeaderBand [Contents]: moved"), "{report}");
+    std::fs::remove_file(&output).unwrap();
+
+    let refusals: Vec<(Vec<&str>, &str)> = vec![
+        (["--section", "TSection2", "--height", "400"].to_vec(), "at least 468 twips"),
+        (["--section", "Nope", "--height", "400"].to_vec(), "no section named `Nope`"),
+        (["--section", "TSection3", "--dy", "60"].to_vec(), "can shift down by at most"),
+        (["--section", "TSection4", "--dy", "10"].to_vec(), "`Box2` ends in section `TSection6`"),
+        (["--section", "TSection6", "--before", "TSection3"].to_vec(), "one of: TSection4, TSection5"),
+        (["--section", "TSection6", "--before", "TSection4"].to_vec(), "above the section it starts in"),
+    ];
+    for (args, expected) in refusals {
+        let command = match args[2] {
+            "--height" => "resize-section",
+            "--dy" => "shift-section",
+            _ => "move-section",
+        };
+        let mut full = base(command);
+        full.extend(args);
+        let run = rpt(&full);
+        assert_eq!(run.status.code(), Some(2), "{full:?}: {}", text(&run));
+        assert!(text(&run).contains(expected), "{full:?}: {}", text(&run));
+        assert!(!output.exists(), "{full:?} wrote a file");
+    }
+    let mut no_place = base("move-section");
+    no_place.extend(["--section", "TSection6"]);
+    assert!(!rpt(&no_place).status.success());
+}
+
+#[test]
 fn input_is_never_modified_and_outputs_are_not_clobbered() {
     let dir = tempfile_dir();
     let input = dir.join("input.rpt");
