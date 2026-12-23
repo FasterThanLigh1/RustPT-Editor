@@ -31,6 +31,7 @@ pub fn run() {
             commands::load_settings,
             commands::set_ruler_unit,
             commands::set_snap,
+            commands::remove_recent_file,
             commands::set_language,
             commands::set_menu,
             commands::open_report,

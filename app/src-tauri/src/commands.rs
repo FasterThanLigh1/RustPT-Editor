@@ -115,6 +115,8 @@ fn lock<'a>(state: &'a Shared) -> std::sync::MutexGuard<'a, ViewerState> {
 pub struct SettingsView {
     language: Language,
     recent_files: Vec<String>,
+    /// Recent files that no longer exist on disk.
+    missing_recent_files: Vec<String>,
     ruler_unit: RulerUnit,
     snap: bool,
     warning: Option<String>,
@@ -126,6 +128,7 @@ pub fn load_settings(state: Shared) -> SettingsView {
     SettingsView {
         language: viewer.settings.language,
         recent_files: viewer.settings.recent_files.clone(),
+        missing_recent_files: viewer.settings.recent_files.iter().filter(|file| !Path::new(file).exists()).cloned().collect(),
         ruler_unit: viewer.settings.ruler_unit,
         snap: viewer.settings.snap,
         warning: viewer.settings_warning.take(),
@@ -165,6 +168,15 @@ pub fn initial_menu_state(state: Shared) -> crate::menu::MenuState {
         section_move_up: false,
         section_move_down: false,
     }
+}
+
+/// Drops a file from the recent list; returns the list that is left.
+#[tauri::command]
+pub fn remove_recent_file(state: Shared, path: String) -> Result<Vec<String>, String> {
+    let mut viewer = lock(&state);
+    viewer.settings.remove_recent_file(&path);
+    viewer.save_settings()?;
+    Ok(viewer.settings.recent_files.clone())
 }
 
 #[tauri::command]

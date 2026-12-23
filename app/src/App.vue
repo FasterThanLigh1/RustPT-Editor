@@ -78,6 +78,12 @@ const SHIFT_SHORTCUTS: Record<string, string> = { s: 'save-as', z: 'redo', '+': 
 const NO_HISTORY = { canUndo: false, canRedo: false, dirty: false }
 
 const recentFiles = ref<string[]>([])
+const missingRecentFiles = ref<string[]>([])
+const showAllRecent = ref(false)
+/** What a file dragged over the window would do: open a report, or be refused. */
+const dragOver = ref<'report' | 'other' | null>(null)
+const RECENT_SHOWN = 5
+const shownRecentFiles = computed(() => (showAllRecent.value ? recentFiles.value : recentFiles.value.slice(0, RECENT_SHOWN)))
 const rulerUnit = ref<RulerUnit>('cm')
 const report = ref<OpenedReport | null>(null)
 const part = ref(0)
@@ -149,6 +155,7 @@ onMounted(async () => {
   const settings = await api.loadSettings()
   locale.value = settings.language
   recentFiles.value = settings.recentFiles
+  missingRecentFiles.value = settings.missingRecentFiles
   rulerUnit.value = settings.rulerUnit
   snap.value = settings.snap
   errorMessage.value = settings.warning
@@ -163,9 +170,14 @@ onMounted(async () => {
   )
   stopListening.push(
     await getCurrentWebview().onDragDropEvent((event) => {
-      if (event.payload.type !== 'drop') return
-      const reportPath = event.payload.paths.find((path) => path.toLowerCase().endsWith('.rpt'))
-      if (reportPath) openPath(reportPath)
+      const { payload } = event
+      const reportPath = (paths: string[]) => paths.find((path) => path.toLowerCase().endsWith('.rpt'))
+      if (payload.type === 'enter') dragOver.value = reportPath(payload.paths) ? 'report' : 'other'
+      if (payload.type === 'leave') dragOver.value = null
+      if (payload.type !== 'drop') return
+      dragOver.value = null
+      const path = reportPath(payload.paths)
+      if (path) openPath(path)
       else errorMessage.value = t('onlyRptFiles')
     }),
   )
@@ -286,7 +298,9 @@ async function openPath(path: string) {
       designModel.value = await api.designModel(0)
       await updateTitle()
     } catch (error) {
-      recentFiles.value = (await api.loadSettings()).recentFiles
+      const settings = await api.loadSettings()
+      recentFiles.value = settings.recentFiles
+      missingRecentFiles.value = settings.missingRecentFiles
       throw error
     }
   }, 'opening')
@@ -691,15 +705,26 @@ function wheelZoom(event: WheelEvent) {
   else zoomOut()
 }
 
+/** A recent file's name without `.rpt`, and its last two folders, e.g. `…/Shared/Reports`. */
 function fileAndFolder(path: string): { name: string; folder: string } {
   const parts = path.split(/[\\/]/).filter(Boolean)
-  return { name: parts.at(-1) ?? path, folder: parts.at(-2) ?? '' }
+  const name = (parts.at(-1) ?? path).replace(/\.rpt$/i, '')
+  const folders = parts.slice(0, -1)
+  const shown = folders.slice(-2).join('/')
+  return { name, folder: folders.length > 2 ? `…/${shown}` : shown }
+}
+
+async function removeRecent(path: string) {
+  await run(async () => {
+    recentFiles.value = await api.removeRecentFile(path)
+    missingRecentFiles.value = missingRecentFiles.value.filter((file) => file !== path)
+  })
 }
 </script>
 
 <template>
   <div class="app" :class="{ busy }">
-    <header class="toolbar">
+    <header v-if="report" class="toolbar">
       <fieldset class="tools" :disabled="busy">
         <button class="btn" data-variant="outline" data-size="sm" :title="`${t('open')} (${MOD}O)`" @click="chooseReport">{{ t('open') }}</button>
         <template v-if="report">
@@ -894,18 +919,46 @@ function fileAndFolder(path: string): { name: string; folder: string } {
       </div>
       <div v-else class="start-screen">
         <div class="start">
+          <h1>{{ t('openReport') }}</h1>
           <p>{{ t('emptyTitle') }}</p>
-          <button class="btn" @click="chooseReport">{{ t('open') }}</button>
+          <div class="start-action">
+            <button class="btn" :disabled="busy" @click="chooseReport">{{ t('open') }}</button>
+            <kbd class="kbd">{{ MOD }}O</kbd>
+          </div>
           <template v-if="recentFiles.length">
             <h2>{{ t('recentFiles') }}</h2>
             <ul>
-              <li v-for="file in recentFiles" :key="file">
-                <button class="recent" :title="file" @click="openPath(file)">
-                  <span>{{ fileAndFolder(file).name }}</span>
-                  <span class="folder">{{ fileAndFolder(file).folder }}</span>
+              <li v-for="file in shownRecentFiles" :key="file" :class="{ missing: missingRecentFiles.includes(file) }">
+                <button
+                  class="recent"
+                  :title="file"
+                  :aria-label="`${fileAndFolder(file).name}, ${file}`"
+                  :disabled="busy || missingRecentFiles.includes(file)"
+                  @click="openPath(file)">
+                  <span class="name">{{ fileAndFolder(file).name }}</span>
+                  <span class="folder">{{ missingRecentFiles.includes(file) ? t('notFound') : fileAndFolder(file).folder }}</span>
+                </button>
+                <button
+                  v-if="missingRecentFiles.includes(file)"
+                  class="btn"
+                  data-variant="ghost"
+                  data-size="icon-sm"
+                  :disabled="busy"
+                  :aria-label="t('removeRecentFile', { name: fileAndFolder(file).name })"
+                  :title="t('removeRecentFile', { name: fileAndFolder(file).name })"
+                  @click="removeRecent(file)">
+                  <Icon name="close" />
                 </button>
               </li>
             </ul>
+            <button
+              v-if="recentFiles.length > RECENT_SHOWN && !showAllRecent"
+              class="btn more"
+              data-variant="link"
+              data-size="sm"
+              @click="showAllRecent = true">
+              {{ t('moreRecentFiles') }}
+            </button>
           </template>
         </div>
       </div>
@@ -934,6 +987,10 @@ function fileAndFolder(path: string): { name: string; folder: string } {
         </ul>
       </div>
     </section>
+
+    <div v-if="dragOver" class="drop-overlay" :class="{ refused: dragOver === 'other' }" aria-hidden="true">
+      <span>{{ dragOver === 'report' ? t('dropToOpen') : t('onlyRptFiles') }}</span>
+    </div>
 
     <footer class="status">
       <span aria-live="polite">{{ busyLabel ? t(busyLabel) : (statusMessage ?? t('ready')) }}</span>
@@ -1111,46 +1168,131 @@ function fileAndFolder(path: string): { name: string; folder: string } {
   flex: 1;
   display: grid;
   place-items: center;
+  /* Sits the group a little above the middle, where the eye expects it. */
+  padding: 24px 24px clamp(24px, 20vh - 40px, 160px);
+  overflow: auto;
+  background: var(--canvas);
 }
 .start {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
-  width: min(420px, 90%);
+  width: min(440px, 100%);
+  padding: 28px 28px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+.start h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 .start p {
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--muted-foreground);
 }
+.start-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.start-action .kbd {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
 .start h2 {
-  margin: 16px 0 0;
-  font-size: 13px;
+  align-self: stretch;
+  margin: 26px 0 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
 }
 .start ul {
   align-self: stretch;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
   list-style: none;
 }
+.start li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
 .recent {
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
   border: none;
+  border-radius: var(--radius-md);
   background: none;
   text-align: left;
-  padding: 4px 6px;
 }
-.recent:hover {
-  background: var(--muted);
+.recent:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--canvas-accent) 9%, var(--background));
+}
+.recent:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: -2px;
+}
+.recent .name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .recent .folder {
+  flex: none;
+  max-width: 45%;
   color: var(--muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 13px;
+}
+.recent:hover:not(:disabled) .folder {
+  color: color-mix(in oklab, var(--muted-foreground), var(--foreground) 40%);
+}
+.missing .recent {
+  cursor: default;
+}
+.missing .recent .name {
+  color: var(--muted-foreground);
+}
+.more {
+  margin: 4px 0 0 -8px;
+  padding-inline: 8px;
+}
+.drop-overlay {
+  position: fixed;
+  inset: 8px;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--canvas-accent);
+  border-radius: var(--radius-lg);
+  /* Opaque enough that the content underneath recedes behind the message. */
+  background: color-mix(in oklab, var(--canvas-accent) 8%, color-mix(in oklab, var(--background) 90%, transparent));
+  pointer-events: none;
+}
+.drop-overlay span {
+  color: var(--canvas-accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+.drop-overlay.refused {
+  border-color: var(--destructive);
+  background: color-mix(in oklab, var(--destructive) 6%, color-mix(in oklab, var(--background) 90%, transparent));
+}
+.drop-overlay.refused span {
+  color: var(--destructive);
 }
 .notes {
   max-height: 30vh;

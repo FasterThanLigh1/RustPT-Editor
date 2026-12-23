@@ -370,3 +370,35 @@
     at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
 [95848853ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:1420/favicon.ico:1
 [95970834ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:1420/@vite/client:1082
+[97813782ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[97813865ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[97813889ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[98014447ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:1420/@vite/client:1082
+[98619149ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at <anonymous>:5:31
+    at <anonymous>:7:5
+    at <anonymous>:8:7
+[98619184ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[98619267ms] SyntaxError: Unexpected token '<', "<!doctype "... is not valid JSON
+    at JSON.parse (<anonymous>)
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:6:21
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:96:3
+    at /Users/skywalkeranakin/Project/Rust/RustPREditor/app/public/__mock/bridge.js:99:7
+[98713112ms] [LOG] [vite] server connection lost. Polling for restart... @ http://localhost:1420/@vite/client:1082

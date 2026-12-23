@@ -7,6 +7,8 @@ export type Language = 'en' | 'vi'
 export interface SettingsView {
   language: Language
   recentFiles: string[]
+  /** Recent files that no longer exist on disk. */
+  missingRecentFiles: string[]
   rulerUnit: RulerUnit
   snap: boolean
   warning: string | null
@@ -267,6 +269,7 @@ export const api = {
     invoke<PreviewInfo>('render_preview', { part, values }),
   previewPage: (pageIndex: number) => invoke<PageView>('preview_page', { pageIndex }),
   exportPdf: (path: string) => invoke<void>('export_pdf', { path }),
+  removeRecentFile: (path: string) => invoke<string[]>('remove_recent_file', { path }),
   setSnap: (snap: boolean) => invoke<void>('set_snap', { snap }),
   setLanguage: (language: Language) => invoke<void>('set_language', { language }),
   setMenu: (menuState: MenuState) => invoke<void>('set_menu', { menuState }),
