@@ -45,15 +45,8 @@ Because the builds are unsigned:
 
 `.github/workflows/release.yml` builds the Windows x64 and macOS Apple Silicon installers and attaches them to a draft GitHub Release.
 
-1. Set the same new version in `app/src-tauri/tauri.conf.json` and `app/src-tauri/Cargo.toml`, then commit and push.
-2. Tag and push the tag:
-
-   ```sh
-   git tag v0.1.1
-   git push origin v0.1.1
-   ```
-
-3. Wait for the Release workflow in the Actions tab, then open Releases, check the draft and choose Publish.
+1. Commit your changes, then run `scripts/release.sh 1.2.0`. It refuses a version that is not above the current one, sets it in `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`, commits, tags `v1.2.0` and pushes.
+2. Wait for the Release workflow in the Actions tab, then open Releases, check the draft and choose Publish.
 
 ## Tests
 
