@@ -16,14 +16,22 @@ pub struct PlannedEdit {
     pub expectation: Expectation,
 }
 
+/// One edit to one part: its new `Contents` bytes, the records it edits as paths in the part it
+/// was planned on, and the text object whose lines it added or removed.
+pub struct PartEdit {
+    pub replacement: StreamReplacement,
+    pub edited: Vec<verify::EditedRecord>,
+    pub rewritten: Option<String>,
+}
+
 pub enum Expectation {
     RecordsIdentical,
     SingleEdit { stream_path: String, rtype: u16 },
     ScrubOnly,
-    EditsOnly(Vec<verify::EditedRecord>),
+    EditsOnly(verify::AllowedChanges),
     Structure(crate::structure::StructureCheck),
-    /// A section edit: only the listed records change, and the listing shows only the change.
-    Sections { edited: Vec<verify::EditedRecord>, check: crate::structure::StructureCheck },
+    /// A section or line edit: only the allowed records change, and the listing shows only the change.
+    EditsAndListing { allowed: verify::AllowedChanges, check: crate::structure::StructureCheck },
 }
 
 impl Expectation {
@@ -34,18 +42,18 @@ impl Expectation {
                 verify::expect_single_edit(comparison, stream_path, *rtype)
             }
             Expectation::ScrubOnly => crate::scrub::expect_scrub_only(comparison),
-            Expectation::EditsOnly(edited) => verify::expect_edits_only(comparison, edited),
+            Expectation::EditsOnly(allowed) => verify::expect_edits_only(comparison, allowed),
             Expectation::Structure(check) => {
                 verify::expect_structure(comparison, &check.stream_path, check.added_records, check.removed_records)
             }
-            Expectation::Sections { edited, .. } => verify::expect_edits_only(comparison, edited),
+            Expectation::EditsAndListing { allowed, .. } => verify::expect_edits_only(comparison, allowed),
         }
     }
 
     /// The listing check an add, delete or section edit also has to pass.
     pub fn listing_check(&self) -> Option<&crate::structure::StructureCheck> {
         match self {
-            Expectation::Structure(check) | Expectation::Sections { check, .. } => Some(check),
+            Expectation::Structure(check) | Expectation::EditsAndListing { check, .. } => Some(check),
             _ => None,
         }
     }

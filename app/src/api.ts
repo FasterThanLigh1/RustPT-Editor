@@ -78,10 +78,14 @@ export interface DesignObject {
   unsupported: boolean
   movable: boolean
   runs: DesignRun[]
+  linesEditable: boolean
+  /** The first line's spacing as a multiple of the line height; null for an exact spacing. */
+  lineSpacing: number | null
 }
 
-/** `index` numbers the literal runs; embedded fields have none. */
+/** `index` numbers the literal runs; embedded fields have none. `line` counts from 0. */
 export interface DesignRun {
+  line: number
   index: number | null
   text: string
   editable: boolean
@@ -237,7 +241,16 @@ export interface SaveSummary {
   checkedRecords: number
   parts: {
     part: string
-    objects: { name: string; before: Geometry; after: Geometry; runs: { index: number; before: string; after: string }[] }[]
+    objects: {
+      name: string
+      before: Geometry
+      after: Geometry
+      runs: { index: number; before: string; after: string }[]
+      linesBefore: number
+      linesAfter: number
+      spacingBefore: number | null
+      spacingAfter: number | null
+    }[]
     formulas: { name: string; before: string; after: string }[]
     sections: { name: string; kind: string; before: SectionState; after: SectionState }[]
   }[]
@@ -262,6 +275,11 @@ export const api = {
     invoke<EditResult>('resize_object', { part, name, ...geometry }),
   setTextRun: (part: number, name: string, run: number, text: string) =>
     invoke<EditResult>('set_text_run', { part, name, run, text }),
+  addLine: (part: number, name: string, after: number, text: string) =>
+    invoke<EditResult>('add_line', { part, name, after, text }),
+  deleteLine: (part: number, name: string, line: number) => invoke<EditResult>('delete_line', { part, name, line }),
+  setLineSpacing: (part: number, name: string, multiple: number) =>
+    invoke<EditResult>('set_line_spacing', { part, name, multiple }),
   setFormula: (part: number, formula: string, text: string) => invoke<EditResult>('set_formula', { part, formula, text }),
   resizeSection: (part: number, section: string, height: number) =>
     invoke<EditResult>('resize_section', { part, section, height }),

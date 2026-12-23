@@ -1,6 +1,7 @@
 //! Comparing two `.rpt` files stream by stream and, for `Contents` streams, record by record.
 
 use std::fmt::Write as _;
+use std::ops::Range;
 
 use anyhow::{Result, bail};
 use rpt_reader::fields::{self, FieldValue};
@@ -9,7 +10,7 @@ use rpt_reader::StreamId;
 
 use crate::inspect::RecordAddress;
 use crate::rpt_file::{ReportPart, RptFile};
-use crate::structure::{SectionRun, section_runs};
+use crate::structure::{self, SectionRun, section_runs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamChangeKind {
@@ -246,9 +247,46 @@ fn encloses_edited(change: &RecordChange, edited: &EditedRecord) -> bool {
         && change.path.iter().zip(&edited.path).all(|(step, (index, rtype))| step.index == *index && step.rtype == *rtype)
 }
 
+/// The top-level records of one text object, before and after edits that added or removed its
+/// lines; any change inside them is accepted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewrittenRun {
+    pub stream_path: String,
+    pub before: Range<usize>,
+    pub after: Range<usize>,
+}
+
+impl RewrittenRun {
+    /// `object`'s run in both parts, or `None` when either part lacks it.
+    pub fn of(before: &ReportPart, after: &ReportPart, object: &str) -> Option<RewrittenRun> {
+        let run = |part: &ReportPart| {
+            let stream = part.rpt.stream(&StreamId::Contents)?;
+            let run = structure::object_run(&stream.record_tree(), stream.logical_bytes(), object).ok()?;
+            Some(run.first..run.last + 1)
+        };
+        Some(RewrittenRun { stream_path: before.stream_path.clone(), before: run(before)?, after: run(after)? })
+    }
+
+    fn holds(&self, change: &RecordChange) -> bool {
+        let Some(top) = change.path.first() else {
+            return false;
+        };
+        let range = if change.kind == RecordChangeKind::Added { &self.after } else { &self.before };
+        change.stream_path == self.stream_path && change.kind != RecordChangeKind::Moved && range.contains(&top.index)
+    }
+}
+
+/// What a save may change: the edited records, and whole runs of text objects whose lines changed.
+#[derive(Debug, Clone, Default)]
+pub struct AllowedChanges {
+    pub edited: Vec<EditedRecord>,
+    pub rewritten: Vec<RewrittenRun>,
+}
+
 /// A session's save may change only records it edited, plus the length fields of the records
-/// enclosing them. Edited records that end up unchanged are fine.
-pub fn expect_edits_only(comparison: &Comparison, edited: &[EditedRecord]) -> Result<()> {
+/// enclosing them, plus anything inside a rewritten run. Edited records that end up unchanged are fine.
+pub fn expect_edits_only(comparison: &Comparison, allowed: &AllowedChanges) -> Result<()> {
+    let AllowedChanges { edited, rewritten } = allowed;
     for stream in comparison.changed_streams() {
         let edited_stream = edited.iter().any(|record| record.stream_path == stream.path);
         if stream.kind != StreamChangeKind::Changed || !edited_stream {
@@ -256,11 +294,12 @@ pub fn expect_edits_only(comparison: &Comparison, edited: &[EditedRecord]) -> Re
         }
     }
     for change in &comparison.records {
-        let allowed = match change.kind {
-            RecordChangeKind::ContentChanged | RecordChangeKind::Moved => edited.iter().any(|record| same_record(change, record)),
-            RecordChangeKind::LengthOnly => edited.iter().any(|record| encloses_edited(change, record)),
-            RecordChangeKind::Added | RecordChangeKind::Removed => false,
-        };
+        let allowed = rewritten.iter().any(|run| run.holds(change))
+            || match change.kind {
+                RecordChangeKind::ContentChanged | RecordChangeKind::Moved => edited.iter().any(|record| same_record(change, record)),
+                RecordChangeKind::LengthOnly => edited.iter().any(|record| encloses_edited(change, record)),
+                RecordChangeKind::Added | RecordChangeKind::Removed => false,
+            };
         if !allowed {
             bail!("unexpected change in a record that was not edited: {} ({:?})", path_label(change), change.kind);
         }
@@ -369,23 +408,35 @@ fn moved_bands(before: &[RecordNode], before_bytes: &[u8], after: &[RecordNode],
 }
 
 /// `edited`, given as paths in `after`, renumbered to the same records' places in `before` when
-/// `after` reorders sections.
+/// `after` reorders sections or adds or removes top-level records. Records new in `after` are dropped:
+/// only line edits add records, and their whole object run is allowed instead.
+///
+/// shortcut: a session that both reorders sections and adds or removes lines is mapped by record
+/// alignment alone, which sees the reorder as removals and additions, so its save is refused; map
+/// the two in turn if that combination is needed.
 pub fn paths_in_before(before: &ReportPart, after: &ReportPart, edited: Vec<EditedRecord>) -> Vec<EditedRecord> {
     let (Some(old), Some(new)) = (before.rpt.stream(&StreamId::Contents), after.rpt.stream(&StreamId::Contents)) else {
         return edited;
     };
-    let Some(order) = section_order(&old.record_tree(), old.logical_bytes(), &new.record_tree(), new.logical_bytes()) else {
-        return edited;
-    };
+    let (old_roots, new_roots) = (old.record_tree(), new.record_tree());
+    let mut old_index_of = vec![None; new_roots.len()];
+    match section_order(&old_roots, old.logical_bytes(), &new_roots, new.logical_bytes()) {
+        Some(order) => order.iter().enumerate().for_each(|(old_index, &new_index)| old_index_of[new_index] = Some(old_index)),
+        None if old_roots.len() == new_roots.len() => return edited,
+        None => {
+            for pair in align(&old_roots, old.logical_bytes(), &new_roots, new.logical_bytes()) {
+                if let Aligned::Both(old_index, new_index) = pair {
+                    old_index_of[new_index] = Some(old_index);
+                }
+            }
+        }
+    }
     edited
         .into_iter()
-        .map(|mut record| {
-            if let Some(top) = record.path.first_mut()
-                && let Some(old_index) = order.iter().position(|&new_index| new_index == top.0)
-            {
-                top.0 = old_index;
-            }
-            record
+        .filter_map(|mut record| {
+            let top = record.path.first_mut()?;
+            top.0 = old_index_of.get(top.0).copied().flatten()?;
+            Some(record)
         })
         .collect()
 }

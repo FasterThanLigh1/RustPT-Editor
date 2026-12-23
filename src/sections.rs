@@ -7,14 +7,13 @@ use anyhow::{Result, anyhow, bail};
 use rpt_reader::fields::FieldEdit;
 use rpt_reader::raw::RecordNode;
 
-use crate::edit::{Expectation, PlannedEdit};
+use crate::edit::{Expectation, PartEdit, PlannedEdit};
 use crate::inspect::{ObjectInfo, PartListing, RecordAddress, SectionInfo};
 use crate::rpt_file::{ReportPart, RptFile};
-use crate::save::StreamReplacement;
 use crate::structure::{
     self, DRAWING_OBJECT, ListingChange, StructureCheck, addressed, contents, count_field, find_section,
 };
-use crate::verify::{self, EditedRecord};
+use crate::verify::{self, AllowedChanges, EditedRecord, RewrittenRun};
 
 /// Where a moved section goes, next to another section of the same area.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,16 +117,9 @@ fn section_info<'a>(listing: &'a PartListing, name: &str) -> Result<&'a SectionI
     })
 }
 
-/// A section edit for one part: its new `Contents` bytes, and the records it edits as paths in
-/// the part it was planned on.
-pub struct SectionEdit {
-    pub replacement: StreamReplacement,
-    pub edited: Vec<EditedRecord>,
-}
-
 type Patches = Vec<(RecordAddress, Vec<(&'static str, FieldEdit)>)>;
 
-pub fn resize(part: &ReportPart, section: &str, height: i32) -> Result<SectionEdit> {
+pub fn resize(part: &ReportPart, section: &str, height: i32) -> Result<PartEdit> {
     let listing = PartListing::of(part);
     height_limits(part, &listing, section)?.check(section, height)?;
     let stream = contents(part)?;
@@ -136,7 +128,7 @@ pub fn resize(part: &ReportPart, section: &str, height: i32) -> Result<SectionEd
     patched(part, vec![(address, vec![("height", FieldEdit::Int(height.into()))])])
 }
 
-pub fn shift(part: &ReportPart, section: &str, dy: i32) -> Result<SectionEdit> {
+pub fn shift(part: &ReportPart, section: &str, dy: i32) -> Result<PartEdit> {
     let listing = PartListing::of(part);
     let height = section_info(&listing, section)?.height;
     let objects: Vec<&ObjectInfo> = listing.objects.iter().filter(|object| object.section == section).collect();
@@ -188,7 +180,7 @@ fn drawing_object(records: &[(RecordAddress, &RecordNode)], logical: &[u8], name
 
 /// Moves a section's whole run next to another section of the same area, renumbers the area's
 /// section codes, and keeps every line and box ending in the same named section (design.md D2).
-pub fn move_to(part: &ReportPart, section: &str, place: &Place) -> Result<SectionEdit> {
+pub fn move_to(part: &ReportPart, section: &str, place: &Place) -> Result<PartEdit> {
     let listing = PartListing::of(part);
     let target = place.target();
     let moving_info = section_info(&listing, section)?;
@@ -239,7 +231,7 @@ pub fn move_to(part: &ReportPart, section: &str, place: &Place) -> Result<Sectio
         }
     }
     let replacement = structure::patch_all(&current, &patches)?;
-    Ok(SectionEdit { replacement, edited: verify::paths_in_before(part, &current, edited) })
+    Ok(PartEdit { replacement, edited: verify::paths_in_before(part, &current, edited), rewritten: None })
 }
 
 /// The section codes of the area at `area_offset` that no longer hold their place in the area.
@@ -299,17 +291,17 @@ fn paths(part: &ReportPart, patches: &Patches) -> Result<Vec<EditedRecord>> {
         .collect()
 }
 
-fn patched(part: &ReportPart, patches: Patches) -> Result<SectionEdit> {
+fn patched(part: &ReportPart, patches: Patches) -> Result<PartEdit> {
     let edited = paths(part, &patches)?;
-    Ok(SectionEdit { replacement: structure::patch_all(part, &patches)?, edited })
+    Ok(PartEdit { replacement: structure::patch_all(part, &patches)?, edited, rewritten: None })
 }
 
-/// A CLI section edit: the session's edit, checked like the other structure edits (design.md D7).
-fn planned(part: &ReportPart, edit: SectionEdit, listing: ListingChange) -> PlannedEdit {
+/// A CLI section or line edit: the session's edit, checked like the other structure edits (design.md D7).
+pub(crate) fn planned(part: &ReportPart, edit: PartEdit, rewritten: Vec<RewrittenRun>, listing: ListingChange) -> PlannedEdit {
     PlannedEdit {
         replacements: vec![edit.replacement],
-        expectation: Expectation::Sections {
-            edited: edit.edited,
+        expectation: Expectation::EditsAndListing {
+            allowed: AllowedChanges { edited: edit.edited, rewritten },
             check: StructureCheck { stream_path: part.stream_path.clone(), added_records: 0, removed_records: 0, listing },
         },
     }
@@ -318,19 +310,19 @@ fn planned(part: &ReportPart, edit: SectionEdit, listing: ListingChange) -> Plan
 pub fn plan_resize(file: &RptFile, report: &str, section: &str, height: i32) -> Result<PlannedEdit> {
     let part = file.part(report)?;
     let listing = ListingChange::SectionResized { section: section.to_string(), height };
-    Ok(planned(part, resize(part, section, height)?, listing))
+    Ok(planned(part, resize(part, section, height)?, Vec::new(), listing))
 }
 
 pub fn plan_shift(file: &RptFile, report: &str, section: &str, dy: i32) -> Result<PlannedEdit> {
     let part = file.part(report)?;
     let listing = ListingChange::SectionShifted { section: section.to_string(), dy };
-    Ok(planned(part, shift(part, section, dy)?, listing))
+    Ok(planned(part, shift(part, section, dy)?, Vec::new(), listing))
 }
 
 pub fn plan_move(file: &RptFile, report: &str, section: &str, place: &Place) -> Result<PlannedEdit> {
     let part = file.part(report)?;
     let listing = ListingChange::SectionMoved { section: section.to_string(), place: place.clone() };
-    Ok(planned(part, move_to(part, section, place)?, listing))
+    Ok(planned(part, move_to(part, section, place)?, Vec::new(), listing))
 }
 
 #[cfg(test)]

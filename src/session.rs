@@ -9,13 +9,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use rpt_reader::fields::FieldEdit;
 use serde::{Deserialize, Serialize};
 
-use crate::edit::{self, Expectation};
-use crate::inspect::{ObjectInfo, PartListing, RecordAddress};
+use crate::edit::{self, Expectation, PartEdit};
+use crate::inspect::{ObjectInfo, PartListing, RecordAddress, spacing_multiple};
+use crate::lines;
 use crate::rpt_file::{ReportPart, RptFile};
 use crate::save::{self, StreamReplacement};
-use crate::sections::{Place, SectionEdit};
-use crate::sections;
-use crate::verify::{self, EditedRecord, RecordChangeKind};
+use crate::sections::{self, Place};
+use crate::verify::{self, AllowedChanges, EditedRecord, RecordChangeKind, RewrittenRun};
 
 pub const MAX_HISTORY: usize = 200;
 pub const MIN_SIZE_TWIPS: i32 = 15;
@@ -33,6 +33,10 @@ pub enum Command {
     ResizeSection { part: usize, section: String, height: i32 },
     MoveSection { part: usize, section: String, place: Place },
     ShiftSection { part: usize, section: String, dy: i32 },
+    /// Lines are counted from 0.
+    AddLine { part: usize, name: String, after: usize, text: String },
+    DeleteLine { part: usize, name: String, line: usize },
+    SetLineSpacing { part: usize, name: String, multiple: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -57,6 +61,8 @@ pub struct EditSession {
     undo: Vec<Step>,
     redo: Vec<Step>,
     edited: BTreeSet<EditedRecord>,
+    /// `(stream path, object name)` of text objects whose lines were added or removed.
+    rewritten: BTreeSet<(String, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -83,6 +89,11 @@ pub struct ObjectChange {
     pub before: Geometry,
     pub after: Geometry,
     pub runs: Vec<RunChange>,
+    pub lines_before: usize,
+    pub lines_after: usize,
+    /// The first line's spacing as a multiple of the line height; `None` for an exact spacing.
+    pub spacing_before: Option<f64>,
+    pub spacing_after: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -135,7 +146,7 @@ impl EditSession {
 
     fn start(path: PathBuf, file: RptFile) -> EditSession {
         let working = RptFile::from_bytes(file.bytes.clone()).expect("bytes that just opened re-open");
-        EditSession { path, original: file, working, undo: Vec::new(), redo: Vec::new(), edited: BTreeSet::new() }
+        EditSession { path, original: file, working, undo: Vec::new(), redo: Vec::new(), edited: BTreeSet::new(), rewritten: BTreeSet::new() }
     }
 
     pub fn path(&self) -> &Path {
@@ -180,10 +191,14 @@ impl EditSession {
             bail!("this subreport cannot be edited: its streams do not line up with the subreport list");
         }
         let part = &self.working.parts[part_index];
-        let SectionEdit { replacement, edited } = match command {
+        let part_stream = part.stream_path.clone();
+        let PartEdit { replacement, edited, rewritten } = match command {
             Command::ResizeSection { section, height, .. } => sections::resize(part, section, *height)?,
             Command::MoveSection { section, place, .. } => sections::move_to(part, section, place)?,
             Command::ShiftSection { section, dy, .. } => sections::shift(part, section, *dy)?,
+            Command::AddLine { name, after, text, .. } => lines::add_line(part, name, *after, text)?,
+            Command::DeleteLine { name, line, .. } => lines::delete_line(part, name, *line)?,
+            Command::SetLineSpacing { name, multiple, .. } => lines::set_line_spacing(part, name, *multiple)?,
             _ => self.patch(part, command)?,
         };
         // Paths are kept in the opened file's record order, which earlier section moves may differ from.
@@ -198,6 +213,7 @@ impl EditSession {
         }
         self.redo.clear();
         self.edited.extend(edited);
+        self.rewritten.extend(rewritten.map(|object| (part_stream, object)));
         Ok(())
     }
 
@@ -215,7 +231,7 @@ impl EditSession {
         Ok(())
     }
 
-    fn patch(&self, part: &ReportPart, command: &Command) -> Result<SectionEdit> {
+    fn patch(&self, part: &ReportPart, command: &Command) -> Result<PartEdit> {
         let patches = Self::plan(part, command)?;
         let borrowed: Vec<edit::RecordPatch> = patches.iter().map(|(address, fields)| (*address, fields.as_slice())).collect();
         let replacement = edit::patch_records(part, &borrowed)?;
@@ -223,7 +239,7 @@ impl EditSession {
             .iter()
             .map(|(address, _)| verify::address_path(part, *address).ok_or_else(|| anyhow!("record not found")))
             .collect::<Result<_>>()?;
-        Ok(SectionEdit { replacement, edited })
+        Ok(PartEdit { replacement, edited, rewritten: None })
     }
 
     fn plan(part: &ReportPart, command: &Command) -> Result<PlannedPatches> {
@@ -267,9 +283,12 @@ impl EditSession {
                 check_string(&target.text, text)?;
                 vec![(target.record, vec![("text", FieldEdit::Text(text.clone()))])]
             }
-            Command::ResizeSection { .. } | Command::MoveSection { .. } | Command::ShiftSection { .. } => {
-                unreachable!("section commands are planned in sections.rs")
-            }
+            Command::ResizeSection { .. }
+            | Command::MoveSection { .. }
+            | Command::ShiftSection { .. }
+            | Command::AddLine { .. }
+            | Command::DeleteLine { .. }
+            | Command::SetLineSpacing { .. } => unreachable!("section and line commands are planned in sections.rs and lines.rs"),
         };
         Ok(patches)
     }
@@ -279,7 +298,7 @@ impl EditSession {
     pub fn save_as(&mut self, output: &Path, replace_existing: bool) -> Result<SaveSummary> {
         let replacements = self.changed_streams()?;
         let edited: Vec<EditedRecord> = self.edited.iter().cloned().collect();
-        let expectation = Expectation::EditsOnly(edited);
+        let expectation = Expectation::EditsOnly(AllowedChanges { edited, rewritten: self.rewritten_runs() });
         let checked_records = Cell::new(0);
         save::write_output(&self.path, &self.original.bytes, &replacements, output, replace_existing, |new_bytes| {
             let after = RptFile::from_bytes(new_bytes.to_vec()).context("the saved report does not re-open")?;
@@ -298,6 +317,18 @@ impl EditSession {
         let saved = RptFile::open(output)?;
         *self = EditSession::start(output.to_path_buf(), saved);
         Ok(summary)
+    }
+
+    fn rewritten_runs(&self) -> Vec<RewrittenRun> {
+        let part_of = |file: &RptFile, stream: &str| file.parts.iter().position(|part| part.stream_path == stream);
+        self.rewritten
+            .iter()
+            .filter_map(|(stream, object)| {
+                let before = &self.original.parts[part_of(&self.original, stream)?];
+                let after = &self.working.parts[part_of(&self.working, stream)?];
+                RewrittenRun::of(before, after, object)
+            })
+            .collect()
     }
 
     fn changed_streams(&self) -> Result<Vec<StreamReplacement>> {
@@ -330,7 +361,10 @@ fn command_part(command: &Command) -> usize {
         | Command::SetFormula { part, .. }
         | Command::ResizeSection { part, .. }
         | Command::MoveSection { part, .. }
-        | Command::ShiftSection { part, .. } => *part,
+        | Command::ShiftSection { part, .. }
+        | Command::AddLine { part, .. }
+        | Command::DeleteLine { part, .. }
+        | Command::SetLineSpacing { part, .. } => *part,
     }
 }
 
@@ -419,14 +453,34 @@ fn section_state(listing: &PartListing, name: &str) -> Option<SectionState> {
 
 fn object_change(was: &ObjectInfo, now: &ObjectInfo) -> Option<ObjectChange> {
     let geometry = |object: &ObjectInfo| Geometry { left: object.left, top: object.top, width: object.width, height: object.height };
-    let runs: Vec<RunChange> = was
-        .text_runs
-        .iter()
-        .zip(&now.text_runs)
-        .enumerate()
-        .filter(|(_, (a, b))| a.text != b.text)
-        .map(|(index, (a, b))| RunChange { index, before: a.text.clone(), after: b.text.clone() })
-        .collect();
+    let spacing = |object: &ObjectInfo| {
+        let first = object.lines.first()?;
+        first.spacing.map(spacing_multiple)
+    };
+    let same_lines = was.lines.len() == now.lines.len();
+    // Run numbers only line up while no line was added or removed.
+    let runs: Vec<RunChange> = if same_lines {
+        was.text_runs
+            .iter()
+            .zip(&now.text_runs)
+            .enumerate()
+            .filter(|(_, (a, b))| a.text != b.text)
+            .map(|(index, (a, b))| RunChange { index, before: a.text.clone(), after: b.text.clone() })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let (before, after) = (geometry(was), geometry(now));
-    (before != after || !runs.is_empty()).then(|| ObjectChange { name: was.name.clone(), before, after, runs })
+    let (spacing_before, spacing_after) = (spacing(was), spacing(now));
+    let changed = before != after || !runs.is_empty() || !same_lines || spacing_before != spacing_after;
+    changed.then(|| ObjectChange {
+        name: was.name.clone(),
+        before,
+        after,
+        runs,
+        lines_before: was.lines.len(),
+        lines_after: now.lines.len(),
+        spacing_before,
+        spacing_after,
+    })
 }

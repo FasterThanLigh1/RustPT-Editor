@@ -3,6 +3,7 @@
 pub mod batch;
 pub mod edit;
 pub mod inspect;
+pub mod lines;
 pub mod rpt_file;
 pub mod save;
 pub mod scrub;

@@ -15,6 +15,13 @@ pub const TEXT_RUN: u16 = 0x00c2;
 pub const FORMULA: u16 = 0x0076;
 const NAMED_VALUE: u16 = 0x0071;
 const FONT: u16 = 0x0008;
+/// Single line spacing as a 16.16 multiple.
+pub const SINGLE_SPACING: u32 = 0x0001_0000;
+
+/// A 16.16 line spacing as a multiple of the line height, rounded to hundredths.
+pub fn spacing_multiple(raw: u32) -> f64 {
+    (f64::from(raw) / f64::from(SINGLE_SPACING) * 100.0).round() / 100.0
+}
 
 /// Where a record sits: its type and its 0-based pre-order index among records of that type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +43,17 @@ pub struct TextRunInfo {
     pub record: RecordAddress,
 }
 
+/// One line (paragraph) of a text object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineInfo {
+    /// The line's literal text runs, in order.
+    pub texts: Vec<String>,
+    /// How many embedded fields the line holds.
+    pub fields: usize,
+    /// The line spacing as a 16.16 multiple of the font's line height; `None` for an exact spacing.
+    pub spacing: Option<u32>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ObjectInfo {
     pub section_index: usize,
@@ -48,6 +66,8 @@ pub struct ObjectInfo {
     pub height: i32,
     pub font: Option<FontInfo>,
     pub text_runs: Vec<TextRunInfo>,
+    /// A text object's lines; empty for other kinds.
+    pub lines: Vec<LineInfo>,
     /// A field object's data source, such as `{product.sku}`.
     pub source: Option<String>,
     /// The section a line or box ends in.
@@ -235,6 +255,7 @@ fn describe_object(section_index: usize, section: &str, object: &ReportObject, s
         height: bounds.height.0,
         font: segment.and_then(|segment| segment.font.clone()),
         text_runs,
+        lines: lines_of(object),
         source: match &object.kind {
             ReportObjectKind::Field(field) => Some(field.data_source.clone()),
             _ => None,
@@ -243,6 +264,20 @@ fn describe_object(section_index: usize, section: &str, object: &ReportObject, s
         end_bottom: None,
         records,
     }
+}
+
+fn lines_of(object: &ReportObject) -> Vec<LineInfo> {
+    let ReportObjectKind::Text(text) = &object.kind else {
+        return Vec::new();
+    };
+    text.paragraphs
+        .iter()
+        .map(|paragraph| LineInfo {
+            texts: paragraph.runs.iter().filter(|run| run.field_ref.is_none()).map(|run| run.text.clone()).collect(),
+            fields: paragraph.runs.iter().filter(|run| run.field_ref.is_some()).count(),
+            spacing: paragraph.indent.line_spacing.multiple().map(|_| paragraph.indent.line_spacing.raw),
+        })
+        .collect()
 }
 
 fn drawing_shape(object: &ReportObject) -> Option<&DrawingShape> {
@@ -412,10 +447,16 @@ fn render_object(out: &mut String, object: &ObjectInfo, show_text: bool) {
         (Some(section), Some(bottom)) => format!(" end={section}@{bottom}"),
         _ => String::new(),
     };
+    let lines = if object.lines.len() > 1 { format!(" lines={}", object.lines.len()) } else { String::new() };
+    let spacing = match object.lines.first().map(|line| line.spacing) {
+        Some(Some(SINGLE_SPACING)) | None => String::new(),
+        Some(Some(raw)) => format!(" spacing={}", spacing_multiple(raw)),
+        Some(None) => " spacing=exact".to_string(),
+    };
     let _ = writeln!(
         out,
-        "    object {} kind={} left={} top={} width={} height={} font={}{}{}{}",
-        object.name, object.kind, object.left, object.top, object.width, object.height, font, source, end, editable
+        "    object {} kind={} left={} top={} width={} height={} font={}{}{}{}{}{}",
+        object.name, object.kind, object.left, object.top, object.width, object.height, font, source, end, lines, spacing, editable
     );
     if show_text {
         for (index, run) in object.text_runs.iter().enumerate() {
