@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import type { ParameterForm, ParameterPrompt } from '../api'
+import { t } from '../i18n'
 
 const props = defineProps<{ form: ParameterForm; error: string | null }>()
 const emit = defineEmits<{ submit: [values: Record<string, string[]>]; cancel: [] }>()
@@ -49,77 +50,82 @@ function submit() {
 </script>
 
 <template>
-  <dialog ref="dialog" class="parameters" @cancel.prevent="emit('cancel')">
-    <form method="dialog" @submit.prevent="submit">
-      <h2>Parameters</h2>
-      <div v-for="prompt in form.prompts" :key="prompt.name" class="field" :class="{ invalid: invalid[prompt.name] }">
-        <label :for="`parameter-${prompt.name}`">{{ prompt.prompt }}</label>
-        <template v-if="prompt.range">
-          <div class="range">
-            <input :id="`parameter-${prompt.name}`" v-model="texts[prompt.name][0]" :type="inputType(prompt)" aria-label="From" />
-            <span>to</span>
-            <input v-model="texts[prompt.name][1]" :type="inputType(prompt)" aria-label="To" />
+  <dialog ref="dialog" class="dialog" @cancel.prevent="emit('cancel')">
+    <form method="dialog" class="parameters" @submit.prevent="submit">
+      <header>
+        <h2>{{ t('parametersTitle') }}</h2>
+      </header>
+      <section>
+        <div v-for="prompt in form.prompts" :key="prompt.name" class="field">
+          <label class="label" :for="`parameter-${prompt.name}`">{{ prompt.prompt }}</label>
+          <div v-if="prompt.range" class="range">
+            <input
+              :id="`parameter-${prompt.name}`"
+              v-model="texts[prompt.name][0]"
+              class="input"
+              :type="inputType(prompt)"
+              :aria-label="t('rangeFrom')"
+              :aria-invalid="invalid[prompt.name]"
+            />
+            <span>{{ t('rangeTo') }}</span>
+            <input
+              v-model="texts[prompt.name][1]"
+              class="input"
+              :type="inputType(prompt)"
+              :aria-label="t('rangeEnd')"
+              :aria-invalid="invalid[prompt.name]"
+            />
           </div>
-        </template>
-        <textarea v-else-if="prompt.multiple" :id="`parameter-${prompt.name}`" v-model="texts[prompt.name][0]" rows="3"></textarea>
-        <select v-else-if="prompt.valueType === 'Boolean'" :id="`parameter-${prompt.name}`" v-model="texts[prompt.name][0]">
-          <option value="true">True</option>
-          <option value="false">False</option>
-        </select>
-        <input
-          v-else
-          :id="`parameter-${prompt.name}`"
-          v-model="texts[prompt.name][0]"
-          :type="inputType(prompt)"
-          :step="prompt.valueType === 'Time' || prompt.valueType === 'DateTime' ? 1 : undefined"
-        />
-        <span v-if="invalid[prompt.name]" class="message">Enter a valid {{ prompt.valueType.toLowerCase() }}</span>
-      </div>
-      <p v-if="error" class="message">{{ error }}</p>
-      <div class="actions">
-        <button type="button" @click="emit('cancel')">Cancel</button>
-        <button type="submit" class="primary">OK</button>
-      </div>
+          <textarea
+            v-else-if="prompt.multiple"
+            :id="`parameter-${prompt.name}`"
+            v-model="texts[prompt.name][0]"
+            rows="3"
+            :aria-invalid="invalid[prompt.name]"
+          ></textarea>
+          <select
+            v-else-if="prompt.valueType === 'Boolean'"
+            :id="`parameter-${prompt.name}`"
+            v-model="texts[prompt.name][0]"
+            :aria-invalid="invalid[prompt.name]"
+          >
+            <option value="true">{{ t('yes') }}</option>
+            <option value="false">{{ t('no') }}</option>
+          </select>
+          <input
+            v-else
+            :id="`parameter-${prompt.name}`"
+            v-model="texts[prompt.name][0]"
+            :type="inputType(prompt)"
+            :step="prompt.valueType === 'Time' || prompt.valueType === 'DateTime' ? 1 : undefined"
+            :aria-invalid="invalid[prompt.name]"
+          />
+          <p v-if="invalid[prompt.name]" role="alert">{{ t('invalidValue', { type: prompt.valueType }) }}</p>
+        </div>
+        <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+      </section>
+      <footer>
+        <button type="button" class="btn" data-variant="outline" @click="emit('cancel')">{{ t('cancel') }}</button>
+        <button type="submit" class="btn">{{ t('ok') }}</button>
+      </footer>
     </form>
   </dialog>
 </template>
 
 <style scoped>
-.parameters {
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 16px;
-  min-width: 360px;
-  max-height: 80vh;
-}
-h2 {
-  margin: 0 0 12px;
-  font-size: 15px;
-}
-.field {
+.parameters > section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 10px;
+  gap: 16px;
+  max-height: 60vh;
+  overflow: auto;
 }
 .range {
   display: flex;
   align-items: center;
-  gap: 6px;
-}
-.invalid input,
-.invalid textarea,
-.invalid select {
-  border-color: var(--error);
-}
-.message {
-  color: var(--error);
-  font-size: 12px;
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
   gap: 8px;
-  margin-top: 12px;
+}
+.error-message {
+  color: var(--destructive);
 }
 </style>

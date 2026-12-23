@@ -137,6 +137,6 @@ const height = () => twipsToPx(props.view.page.size.height, props.zoom)
 .page {
   display: block;
   margin: 16px auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 </style>

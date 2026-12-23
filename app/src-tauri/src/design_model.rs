@@ -5,6 +5,8 @@ use rpt_model::{
     Area, Border, Color, FieldKindData, FontColor, Report, ReportObject, ReportObjectKind,
 };
 use rpt_save_spike::inspect::{ObjectInfo, PartListing};
+use rpt_save_spike::rpt_file::ReportPart;
+use rpt_save_spike::sections;
 use rpt_save_spike::session::EditSession;
 use serde::Serialize;
 
@@ -22,7 +24,15 @@ pub struct DesignModel {
 #[serde(rename_all = "camelCase")]
 pub struct DesignSection {
     pub label: String,
+    /// The name stored in the report, which section commands address.
+    pub name: String,
+    /// The section's area, counted in layout order; sections move only within their area.
+    pub area: usize,
     pub height: i32,
+    /// The smallest height that still holds the section's objects; 0 in a read-only part.
+    pub lowest_height: i32,
+    /// For page headers and footers, the largest height the printable page leaves.
+    pub highest_height: Option<i32>,
     pub suppressed: bool,
     pub background: Option<String>,
     pub objects: Vec<DesignObject>,
@@ -60,7 +70,7 @@ pub struct DesignRun {
 
 /// Whether and how a part can be edited, from the edit session.
 pub enum Editing<'a> {
-    Allowed(&'a PartListing),
+    Allowed { listing: &'a PartListing, part: &'a ReportPart },
     ReadOnly(String),
 }
 
@@ -129,26 +139,32 @@ pub struct ExplorerFormula {
 }
 
 pub fn build(report: &Report, editing: Editing) -> DesignModel {
-    let (listing, read_only_reason) = match editing {
-        Editing::Allowed(listing) => (Some(listing), None),
+    let (allowed, read_only_reason) = match editing {
+        Editing::Allowed { listing, part } => (Some((listing, part)), None),
         Editing::ReadOnly(reason) => (None, Some(reason)),
     };
     DesignModel {
         page_width: report.print_options.content_width.0,
-        editable: listing.is_some(),
+        editable: allowed.is_some(),
         read_only_reason,
-        sections: section_list(report, listing),
+        sections: section_list(report, allowed),
         explorer: explorer(report),
     }
 }
 
-fn section_list(report: &Report, listing: Option<&PartListing>) -> Vec<DesignSection> {
+fn section_list(report: &Report, allowed: Option<(&PartListing, &ReportPart)>) -> Vec<DesignSection> {
+    let listing = allowed.map(|(listing, _)| listing);
     let mut sections = Vec::new();
-    for area in &report.report_definition.areas {
+    for (area_index, area) in report.report_definition.areas.iter().enumerate() {
         for (index, section) in area.sections.iter().enumerate() {
+            let limits = allowed.and_then(|(listing, part)| sections::height_limits(part, listing, &section.name).ok());
             sections.push(DesignSection {
                 label: section_label(report, area, index),
+                name: section.name.clone(),
+                area: area_index,
                 height: section.height.0,
+                lowest_height: limits.map_or(0, |limits| limits.lowest),
+                highest_height: limits.and_then(|limits| limits.highest),
                 suppressed: section.format.base.suppress || area.format.base.suppress,
                 background: section.format.background_color.map(css_color),
                 objects: section.objects.iter().map(|object| design_object(object, listing)).collect(),
@@ -512,8 +528,12 @@ mod tests {
         let file = rpt_save_spike::rpt_file::RptFile::open(&crate::test_support::fixture_path("02_product_catalog.rpt")).unwrap();
         let listing = PartListing::of(&file.parts[0]);
         let report = fixture_report("02_product_catalog.rpt");
-        let model = build(&report, Editing::Allowed(&listing));
+        let model = build(&report, Editing::Allowed { listing: &listing, part: &file.parts[0] });
         assert!(model.editable);
+        let footer = model.sections.iter().find(|section| section.label == "Page Footer").unwrap();
+        assert_eq!((footer.name.as_str(), footer.lowest_height), ("Section5", 360));
+        assert!(footer.highest_height.is_some());
+        assert_eq!(model.sections.iter().filter(|section| section.area == footer.area).count(), 1);
         let objects: Vec<&DesignObject> = model.sections.iter().flat_map(|s| &s.objects).collect();
         assert!(objects.iter().filter(|o| o.kind == "Line" || o.kind == "Box" || o.kind == "Picture").all(|o| !o.movable));
         assert!(objects.iter().any(|o| o.kind == "Field" && o.movable));

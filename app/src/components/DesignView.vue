@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { twipsToPx, type DesignModel, type DesignObject, type Geometry, type ObjectPosition, type RulerUnit } from '../api'
-import { dragOffset, offsetPositions, placed, resized, type Handle, type Placed } from '../geometry'
+import { twipsToPx, type DesignModel, type DesignObject, type DesignSection, type Geometry, type ObjectPosition, type RulerUnit } from '../api'
+import { dragOffset, formatLength, gridStep, offsetPositions, placed, resized, type Handle, type Placed } from '../geometry'
+import { clampHeight, dropPlace, shiftOffset, wholeSection, type DropPlace, type SectionRow } from '../sections'
+import { t } from '../i18n'
 import RulerBar from './RulerBar.vue'
 
 const props = defineProps<{
@@ -9,22 +11,34 @@ const props = defineProps<{
   zoom: number
   unit: RulerUnit
   snap: boolean
+  selectedSection: string | null
 }>()
 const selection = defineModel<string[]>('selection', { required: true })
 const emit = defineEmits<{
   move: [positions: ObjectPosition[]]
   resize: [name: string, geometry: Geometry]
-  editText: [name: string]
+  activate: [object: DesignObject]
+  contextMenu: [object: DesignObject, x: number, y: number]
+  selectSection: [name: string]
+  sectionContextMenu: [section: DesignSection, x: number, y: number]
+  resizeSection: [name: string, height: number]
+  moveSection: [name: string, target: string, after: boolean]
+  shiftSection: [name: string, dy: number]
 }>()
 
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const DRAG_THRESHOLD_PX = 3
 const MIN_HIT_PX = 6
+/** Below this spacing the snap grid is noise rather than a guide. */
+const MIN_GRID_PX = 5
 
 type Drag =
   | { kind: 'move'; clicked: string; grabbed: DesignObject; items: Placed[]; startX: number; startY: number; dx: number; dy: number; moved: boolean }
   | { kind: 'resize'; item: Placed; handle: Handle; startX: number; startY: number; geometry: Geometry | null }
   | { kind: 'band'; startX: number; startY: number; x: number; y: number }
+  | { kind: 'height'; section: DesignSection; startX: number; startY: number; height: number }
+  | { kind: 'reorder'; section: DesignSection; startX: number; startY: number; moved: boolean; drop: DropPlace | null; lineTop: number }
+  | { kind: 'shift'; section: DesignSection; clicked: string; grabbed: DesignObject; startX: number; startY: number; dy: number; moved: boolean }
 
 const drag = ref<Drag | null>(null)
 const root = ref<HTMLElement | null>(null)
@@ -33,14 +47,45 @@ const px = (twips: number) => `${twipsToPx(twips, props.zoom)}px`
 const reference = () => selection.value[selection.value.length - 1]
 const snapUnit = () => (props.snap ? props.unit : null)
 
+/** How far a whole-section shift currently moves `object`. */
+function shiftOf(object: DesignObject): number {
+  const current = drag.value
+  return current?.kind === 'shift' && current.moved && current.section.objects.includes(object) ? current.dy : 0
+}
+
+function heightOf(section: DesignSection): number {
+  const current = drag.value
+  return current?.kind === 'height' && current.section.name === section.name ? current.height : section.height
+}
+
 /** Where an object is drawn: its stored geometry, or where the current drag puts it. */
 function shown(object: DesignObject): Geometry {
   const current = drag.value
+  if (shiftOf(object)) return { ...object, top: object.top + shiftOf(object) }
   if (current?.kind === 'move' && current.moved && current.items.some((item) => item.object.name === object.name)) {
     return { ...object, left: object.left + current.dx, top: object.top + current.dy }
   }
   if (current?.kind === 'resize' && current.geometry && current.item.object.name === object.name) return current.geometry
   return object
+}
+
+function gridStyle(): Record<string, string> {
+  const spacing = twipsToPx(gridStep(props.unit), props.zoom)
+  if (!props.snap || spacing < MIN_GRID_PX) return {}
+  return { '--grid': `${spacing}px` }
+}
+
+function objectLabel(object: DesignObject): string {
+  return `${object.kind}: ${object.label || object.name}`
+}
+
+function selectOnly(name: string) {
+  selection.value = [name]
+}
+
+function showContextMenu(event: MouseEvent, object: DesignObject) {
+  if (!selection.value.includes(object.name)) selection.value = [object.name]
+  emit('contextMenu', object, event.clientX, event.clientY)
 }
 
 function boxStyle(geometry: Geometry, minPx = 0): Record<string, string> {
@@ -104,6 +149,11 @@ function pressObject(event: PointerEvent, object: DesignObject) {
       : [...selection.value, name]
     return
   }
+  const whole = props.model.editable ? wholeSection(props.model, selection.value) : null
+  if (whole?.objects.includes(object)) {
+    startDrag({ kind: 'shift', section: whole, clicked: name, grabbed: object, startX: event.clientX, startY: event.clientY, dy: 0, moved: false })
+    return
+  }
   // The model value updates only after the parent re-renders, so keep the new selection locally.
   const selected = selection.value.includes(name) ? [...selection.value.filter((other) => other !== name), name] : [name]
   selection.value = selected
@@ -116,6 +166,27 @@ function pressHandle(event: PointerEvent, object: DesignObject, handle: Handle) 
   const item = placed(props.model, [object.name])[0]
   if (event.button !== 0 || !item) return
   startDrag({ kind: 'resize', item, handle, startX: event.clientX, startY: event.clientY, geometry: null })
+}
+
+function pressLabel(event: PointerEvent, section: DesignSection) {
+  if (event.button !== 0) return
+  if (!props.model.editable) {
+    emit('selectSection', section.name)
+    return
+  }
+  startDrag({ kind: 'reorder', section, startX: event.clientX, startY: event.clientY, moved: false, drop: null, lineTop: 0 })
+}
+
+function pressEdge(event: PointerEvent, section: DesignSection) {
+  if (event.button !== 0 || !props.model.editable) return
+  startDrag({ kind: 'height', section, startX: event.clientX, startY: event.clientY, height: section.height })
+}
+
+function sectionRows(): SectionRow[] {
+  return [...(root.value?.querySelectorAll<HTMLElement>('.section-block') ?? [])].map((element) => {
+    const box = element.getBoundingClientRect()
+    return { name: element.dataset.section ?? '', area: Number(element.dataset.area), top: box.top, bottom: box.bottom }
+  })
 }
 
 function pressCanvas(event: PointerEvent) {
@@ -134,6 +205,17 @@ function onPointerMove(event: PointerEvent) {
     ;[current.dx, current.dy] = dragOffset(current.items, current.grabbed, props.model.pageWidth, toTwips(dxPx), toTwips(dyPx), snapUnit())
   } else if (current.kind === 'resize') {
     current.geometry = resized(current.item, props.model.pageWidth, current.handle, toTwips(dxPx), toTwips(dyPx), snapUnit())
+  } else if (current.kind === 'shift') {
+    if (!current.moved && Math.hypot(dxPx, dyPx) < DRAG_THRESHOLD_PX) return
+    current.moved = true
+    current.dy = shiftOffset(current.section, current.grabbed, toTwips(dyPx), snapUnit())
+  } else if (current.kind === 'height') {
+    current.height = clampHeight(current.section, current.section.height + toTwips(dyPx), snapUnit())
+  } else if (current.kind === 'reorder') {
+    if (!current.moved && Math.abs(dyPx) < DRAG_THRESHOLD_PX) return
+    current.moved = true
+    current.drop = dropPlace(sectionRows(), current.section.name, event.clientY)
+    current.lineTop = (current.drop?.lineY ?? 0) - (root.value?.getBoundingClientRect().top ?? 0)
   } else {
     current.x = event.clientX
     current.y = event.clientY
@@ -155,6 +237,14 @@ function onPointerUp() {
     if (changed) emit('resize', before.name, after)
   } else if (finished?.kind === 'band') {
     selectInBand(finished)
+  } else if (finished?.kind === 'shift') {
+    if (!finished.moved) selection.value = [finished.clicked]
+    else if (finished.dy) emit('shiftSection', finished.section.name, finished.dy)
+  } else if (finished?.kind === 'height' && finished.height !== finished.section.height) {
+    emit('resizeSection', finished.section.name, finished.height)
+  } else if (finished?.kind === 'reorder') {
+    if (!finished.moved) emit('selectSection', finished.section.name)
+    else if (finished.drop?.changes) emit('moveSection', finished.section.name, finished.drop.target, finished.drop.after)
   }
 }
 
@@ -189,32 +279,45 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
 </script>
 
 <template>
-  <div ref="root" class="design" :class="{ editable: model.editable }" :style="{ '--page-width': px(model.pageWidth) }">
+  <div
+    ref="root"
+    class="design"
+    :class="{ editable: model.editable, reordering: drag?.kind === 'reorder' && drag.moved, 'no-drop': drag?.kind === 'reorder' && drag.moved && !drag.drop }"
+    :style="{ '--page-width': px(model.pageWidth) }"
+  >
     <div class="ruler-row">
       <div class="gutter corner"></div>
       <div class="vruler-space"></div>
       <RulerBar :length-twips="model.pageWidth" :zoom="zoom" :unit="unit" />
     </div>
-    <div v-for="(section, index) in model.sections" :key="index" class="section-row">
+    <div v-for="section in model.sections" :key="section.name" class="section-block" :data-section="section.name" :data-area="section.area">
+    <div class="section-row">
       <div
         class="gutter"
-        :class="{ suppressed: section.suppressed }"
-        :style="{ height: px(section.height) }"
+        :class="{ suppressed: section.suppressed, 'selected-section': selectedSection === section.name }"
+        :style="{ height: px(heightOf(section)) }"
         :title="section.label"
+        role="button"
+        tabindex="0"
+        :aria-pressed="selectedSection === section.name"
+        @pointerdown="pressLabel($event, section)"
+        @contextmenu.prevent="emit('sectionContextMenu', section, $event.clientX, $event.clientY)"
+        @keydown.enter.space.prevent="emit('selectSection', section.name)"
       >
         {{ section.label }}
       </div>
-      <RulerBar :length-twips="section.height" :zoom="zoom" :unit="unit" vertical />
+      <RulerBar :length-twips="heightOf(section)" :zoom="zoom" :unit="unit" vertical />
       <div
         class="section"
-        :class="{ suppressed: section.suppressed }"
-        :style="{ height: px(section.height), background: section.background ?? undefined }"
+        :class="{ suppressed: section.suppressed, 'snap-grid': '--grid' in gridStyle() }"
+        :style="{ height: px(heightOf(section)), backgroundColor: section.background ?? undefined, ...gridStyle() }"
         @pointerdown="pressCanvas"
       >
-        <svg class="shapes" :viewBox="`0 0 ${model.pageWidth} ${Math.max(section.height, 1)}`" preserveAspectRatio="none">
+        <svg class="shapes" :viewBox="`0 0 ${model.pageWidth} ${Math.max(heightOf(section), 1)}`" preserveAspectRatio="none">
           <template v-for="object in section.objects" :key="object.name">
             <rect
               v-if="object.line?.isBox"
+              :transform="shiftOf(object) ? `translate(0 ${shiftOf(object)})` : undefined"
               :x="object.line.x1"
               :y="object.line.y1"
               :width="Math.max(object.line.x2 - object.line.x1, 0)"
@@ -226,6 +329,7 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
             />
             <line
               v-else-if="object.line"
+              :transform="shiftOf(object) ? `translate(0 ${shiftOf(object)})` : undefined"
               :x1="object.line.x1"
               :y1="object.line.y1"
               :x2="object.line.x2"
@@ -241,9 +345,13 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
             v-if="object.line"
             class="line-hit"
             :data-name="object.name"
-            :style="boxStyle(object, MIN_HIT_PX)"
+            :style="boxStyle(shown(object), MIN_HIT_PX)"
             :title="object.name"
+            tabindex="0"
+            :aria-label="objectLabel(object)"
             @pointerdown.stop="pressObject($event, object)"
+            @contextmenu.prevent="showContextMenu($event, object)"
+            @keydown.enter.space.prevent="selectOnly(object.name)"
           ></div>
         </template>
         <template v-for="object in section.objects" :key="object.name">
@@ -253,14 +361,18 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
             :class="{
               unsupported: object.unsupported,
               frame: !object.font && !object.image,
-              field: object.kind === 'Field',
+              'field-object': object.kind === 'Field',
               movable: object.movable,
             }"
             :data-name="object.name"
             :style="objectStyle(object)"
             :title="object.name"
+            tabindex="0"
+            :aria-label="objectLabel(object)"
             @pointerdown.stop="pressObject($event, object)"
-            @dblclick="object.runs.length && emit('editText', object.name)"
+            @dblclick="emit('activate', object)"
+            @contextmenu.prevent="showContextMenu($event, object)"
+            @keydown.enter.space.prevent="selectOnly(object.name)"
           >
             <img v-if="object.image" :src="object.image" :alt="object.name" />
             <template v-else-if="object.unsupported">
@@ -289,7 +401,8 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
                 @pointerdown.stop="selection.length === 1 && pressHandle($event, object, handle)"
               ></span>
             </template>
-            <svg v-else class="lock badge" viewBox="0 0 16 16" aria-label="Locked">
+            <svg v-else class="lock lock-badge" viewBox="0 0 16 16" role="img" :aria-label="t('locked')">
+              <title>{{ t('locked') }}</title>
               <rect x="3" y="7" width="10" height="8" rx="1" />
               <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" />
             </svg>
@@ -297,6 +410,20 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
         </template>
       </div>
     </div>
+    <div
+      class="section-edge"
+      :class="{ resizable: model.editable, active: drag?.kind === 'height' && drag.section.name === section.name }"
+      role="separator"
+      aria-orientation="horizontal"
+      :aria-label="t('resizeSection', { section: section.label })"
+      @pointerdown="pressEdge($event, section)"
+    >
+      <span v-if="drag?.kind === 'height' && drag.section.name === section.name" class="height-tag">
+        {{ formatLength(drag.height, unit) }} {{ unit }}
+      </span>
+    </div>
+    </div>
+    <div v-if="drag?.kind === 'reorder' && drag.drop" class="drop-line" :style="{ top: `${drag.lineTop}px` }"></div>
     <div v-if="drag?.kind === 'band'" class="band" :style="bandStyle(drag)"></div>
   </div>
 </template>
@@ -304,8 +431,17 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
 <style scoped>
 .design {
   --gutter-width: 200px;
+  position: relative;
   display: inline-block;
   min-width: 100%;
+}
+.design.reordering,
+.design.reordering * {
+  cursor: grabbing !important;
+}
+.design.no-drop,
+.design.no-drop * {
+  cursor: not-allowed !important;
 }
 .ruler-row,
 .section-row {
@@ -325,24 +461,72 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
   width: var(--gutter-width);
   box-sizing: border-box;
   padding: 0 6px;
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 16px;
+  /* A zero-height section still shows its label, so it can be selected and dragged. */
+  min-height: 16px;
   background: var(--panel);
-  border-bottom: 1px solid var(--line);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  user-select: none;
+}
+.editable .gutter {
+  cursor: grab;
+}
+.gutter:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: -2px;
+}
+.gutter.selected-section {
+  background: var(--accent);
+  font-weight: 600;
+}
+.section-edge {
+  position: relative;
+  height: 5px;
+  background: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.section-edge.resizable {
+  cursor: row-resize;
+}
+.section-edge.resizable:hover,
+.section-edge.active {
+  background: var(--canvas-accent);
+}
+.height-tag {
+  position: absolute;
+  left: calc(var(--gutter-width) + 28px);
+  top: 8px;
+  z-index: 3;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--canvas-accent);
+  color: #fff;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--canvas-accent);
+  z-index: 3;
+  pointer-events: none;
 }
 .corner {
-  height: 18px;
+  height: 20px;
   border-bottom: none;
 }
 .vruler-space {
-  width: 18px;
+  width: 20px;
   flex: none;
 }
 .gutter.suppressed {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .section {
   position: relative;
@@ -350,11 +534,15 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
   flex: none;
   width: var(--page-width);
   background: #fff;
-  border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
 .section.suppressed {
-  background: #e9e9e9;
+  background-color: #e9e9e9;
+}
+.section.snap-grid {
+  background-image: radial-gradient(circle, var(--grid-dot) 0.75px, transparent 1px);
+  background-size: var(--grid) var(--grid);
+  background-position: calc(var(--grid) / -2) calc(var(--grid) / -2);
 }
 .shapes {
   position: absolute;
@@ -370,14 +558,25 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
   white-space: pre-wrap;
   line-height: 1.15;
   color: #000;
+  outline: 1px solid var(--object-frame);
+  outline-offset: -1px;
 }
-.object.field {
+.object:hover,
+.line-hit:hover {
+  outline: 1px solid var(--canvas-accent);
+  outline-offset: -1px;
+}
+.object:focus-visible,
+.line-hit:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: 1px;
+}
+.object.field-object {
   white-space: pre;
 }
 .object.frame {
-  outline: 1px dotted #b0b0b0;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .object img {
   width: 100%;
@@ -389,9 +588,9 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
   align-items: center;
   gap: 4px;
   padding: 2px 4px;
-  border: 1px dashed var(--muted) !important;
+  border: 1px dashed var(--muted-foreground) !important;
   background: #f6f6f6;
-  color: var(--muted);
+  color: var(--muted-foreground);
   font-size: 11px;
 }
 .lock {
@@ -410,7 +609,7 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
 .selected {
   position: absolute;
   box-sizing: border-box;
-  outline: 1px solid var(--accent);
+  outline: 1px solid var(--canvas-accent);
   pointer-events: none;
 }
 .handle {
@@ -419,11 +618,11 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
   height: 7px;
   margin: -4px 0 0 -4px;
   box-sizing: border-box;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--canvas-accent);
   background: #fff;
 }
 .reference .handle {
-  background: var(--accent);
+  background: var(--canvas-accent);
 }
 .handle.active {
   pointer-events: auto;
@@ -436,17 +635,17 @@ function bandStyle(band: { startX: number; startY: number; x: number; y: number 
 .handle.s { left: 50%; top: 100%; cursor: ns-resize; }
 .handle.sw { left: 0; top: 100%; cursor: nesw-resize; }
 .handle.w { left: 0; top: 50%; cursor: ew-resize; }
-.badge {
+.lock-badge {
   position: absolute;
   top: -6px;
   right: -6px;
   padding: 1px;
   background: #fff;
-  color: var(--accent);
+  color: var(--canvas-accent);
 }
 .band {
   position: fixed;
-  border: 1px dashed var(--accent);
+  border: 1px dashed var(--canvas-accent);
   background: rgba(47, 93, 155, 0.08);
   pointer-events: none;
   z-index: 3;

@@ -1,59 +1,62 @@
+@import 'tailwindcss';
+@import 'basecoat-css';
+
 :root {
-  --panel: #f6f6f6;
-  --canvas: #e4e4e4;
-  --ruler-bg: #f9f9f9;
-  --line: #d0d0d0;
-  --muted: #6b6b6b;
-  --selected: #dde6f3;
-  --error: #b3261e;
-  --accent: #2f5d9b;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  font-size: 13px;
-  color: #1f1f1f;
-  background: var(--panel);
+  --panel: var(--background);
+  --canvas: var(--muted);
+  --ruler-bg: var(--background);
+  /* Selection and handles on the report canvas, kept apart from Basecoat's neutral accent. */
+  --canvas-accent: #2f5d9b;
+  --object-frame: rgba(0, 0, 0, 0.18);
+  --grid-dot: rgba(0, 0, 0, 0.28);
+  --error-bg: color-mix(in oklch, var(--destructive) 8%, var(--background));
+  --warning-bg: #fff8e1;
 }
 
 body {
-  margin: 0;
   user-select: none;
+  font-size: 14px;
 }
 
-button,
-select,
+.selectable,
+aside dd,
+aside h3,
+dialog,
 input,
 textarea {
-  font: inherit;
-  color: inherit;
-}
-
-button,
-select {
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #fff;
-}
-
-button:disabled,
-select:disabled {
-  color: var(--muted);
-}
-
-button.primary {
-  background: #2f5d9b;
-  border-color: #2f5d9b;
-  color: #fff;
-}
-
-input,
-textarea {
-  padding: 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
   user-select: text;
 }
 
-:focus-visible {
-  outline: 2px solid #2f5d9b;
-  outline-offset: 1px;
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin: 0 2px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 100ms ease-out;
+  }
+  details[open] > summary::before {
+    transform: rotate(45deg);
+  }
 }

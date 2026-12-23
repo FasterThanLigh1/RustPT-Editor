@@ -11,13 +11,14 @@ use serde::Serialize;
 use tauri::State;
 
 use rpt_save_spike::inspect::PartListing;
+use rpt_save_spike::sections::Place;
 use rpt_save_spike::session::{Command, EditSession, ObjectPosition, SaveSummary};
 
 use crate::design_model::{self, DesignModel, Editing};
 use crate::formula_check::{self, FormulaProblem};
 use crate::fonts::{self, MissingFont};
 use crate::parameters::{self, ParameterPrompt};
-use crate::settings::{RulerUnit, Settings};
+use crate::settings::{Language, RulerUnit, Settings};
 use crate::{dataset_xml, preview, xml_data::XmlData};
 
 pub struct AppState(pub Mutex<ViewerState>);
@@ -82,14 +83,15 @@ impl ViewerState {
     fn design(&self, part_index: usize) -> Result<DesignModel, String> {
         let report = self.part(part_index)?;
         let open = self.open_report()?;
-        let listing = match &open.session {
-            Ok(session) if session.part_is_editable(part_index) => Some(PartListing::of(&session.working().parts[part_index])),
+        let part = match &open.session {
+            Ok(session) if session.part_is_editable(part_index) => Some(&session.working().parts[part_index]),
             _ => None,
         };
-        let editing = match (&listing, &open.session) {
-            (Some(listing), _) => Editing::Allowed(listing),
-            (None, Err(reason)) => Editing::ReadOnly(reason.clone()),
-            (None, Ok(_)) => Editing::ReadOnly(SUBREPORT_NOT_EDITABLE.to_string()),
+        let listing = part.map(PartListing::of);
+        let editing = match (&listing, part, &open.session) {
+            (Some(listing), Some(part), _) => Editing::Allowed { listing, part },
+            (_, _, Err(reason)) => Editing::ReadOnly(reason.clone()),
+            (_, _, Ok(_)) => Editing::ReadOnly(SUBREPORT_NOT_EDITABLE.to_string()),
         };
         Ok(design_model::build(report, editing))
     }
@@ -111,6 +113,7 @@ fn lock<'a>(state: &'a Shared) -> std::sync::MutexGuard<'a, ViewerState> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsView {
+    language: Language,
     recent_files: Vec<String>,
     ruler_unit: RulerUnit,
     snap: bool,
@@ -121,6 +124,7 @@ pub struct SettingsView {
 pub fn load_settings(state: Shared) -> SettingsView {
     let mut viewer = lock(&state);
     SettingsView {
+        language: viewer.settings.language,
         recent_files: viewer.settings.recent_files.clone(),
         ruler_unit: viewer.settings.ruler_unit,
         snap: viewer.settings.snap,
@@ -133,6 +137,34 @@ pub fn set_ruler_unit(state: Shared, unit: RulerUnit) -> Result<(), String> {
     let mut viewer = lock(&state);
     viewer.settings.ruler_unit = unit;
     viewer.save_settings()
+}
+
+#[tauri::command]
+pub fn set_language(state: Shared, language: Language) -> Result<(), String> {
+    let mut viewer = lock(&state);
+    viewer.settings.language = language;
+    viewer.save_settings()
+}
+
+#[tauri::command]
+pub fn set_menu(app: tauri::AppHandle, menu_state: crate::menu::MenuState) -> Result<(), String> {
+    crate::menu::install(&app, &menu_state).map_err(|error| format!("Cannot update the menu: {error}"))
+}
+
+/// The menu as it should look at start-up, before the frontend has loaded.
+pub fn initial_menu_state(state: Shared) -> crate::menu::MenuState {
+    let viewer = lock(&state);
+    crate::menu::MenuState {
+        language: viewer.settings.language,
+        recent_files: viewer.settings.recent_files.clone(),
+        ruler_unit: viewer.settings.ruler_unit,
+        snap: viewer.settings.snap,
+        show_explorer: true,
+        show_properties: true,
+        report_open: false,
+        section_move_up: false,
+        section_move_down: false,
+    }
 }
 
 #[tauri::command]
@@ -267,6 +299,23 @@ pub fn set_formula(state: Shared, part: usize, formula: String, text: String) ->
 }
 
 #[tauri::command]
+pub fn resize_section(state: Shared, part: usize, section: String, height: i32) -> Result<EditResult, String> {
+    edit(&state, part, |session| session.apply(&Command::ResizeSection { part, section, height }))
+}
+
+/// Moves `section` before or after `target`, a section of the same area.
+#[tauri::command]
+pub fn move_section(state: Shared, part: usize, section: String, target: String, after: bool) -> Result<EditResult, String> {
+    let place = if after { Place::After(target) } else { Place::Before(target) };
+    edit(&state, part, |session| session.apply(&Command::MoveSection { part, section, place }))
+}
+
+#[tauri::command]
+pub fn shift_section(state: Shared, part: usize, section: String, dy: i32) -> Result<EditResult, String> {
+    edit(&state, part, |session| session.apply(&Command::ShiftSection { part, section, dy }))
+}
+
+#[tauri::command]
 pub fn undo(state: Shared, part: usize) -> Result<EditResult, String> {
     edit(&state, part, EditSession::undo)
 }
@@ -327,7 +376,13 @@ pub fn set_xml_path(state: Shared, xml_path: Option<String>) -> Result<(), Strin
 #[serde(rename_all = "camelCase")]
 pub struct PreviewInfo {
     page_count: usize,
-    notes: Vec<String>,
+    notes: Vec<PreviewNote>,
+}
+
+#[derive(Serialize)]
+pub struct PreviewNote {
+    source: Option<String>,
+    message: String,
 }
 
 #[tauri::command]
@@ -349,13 +404,11 @@ pub fn render_preview(state: Shared, part: usize, values: BTreeMap<String, Vec<S
     let data = XmlData::load(&data_set, part_report, xml_path.is_some())?;
     let document = preview::render(part_report, &data, parsed)?;
 
-    let mut notes = data.notes.clone();
-    notes.extend(document.diagnostics.iter().map(|diagnostic| {
-        let message = without_cli_hint(&diagnostic.message);
-        match &diagnostic.source {
-            Some(source) => format!("{message} ({source})"),
-            None => message,
-        }
+    let mut notes: Vec<PreviewNote> =
+        data.notes.iter().map(|message| PreviewNote { source: None, message: message.clone() }).collect();
+    notes.extend(document.diagnostics.iter().map(|diagnostic| PreviewNote {
+        source: diagnostic.source.clone(),
+        message: without_cli_hint(&diagnostic.message),
     }));
     let info = PreviewInfo { page_count: document.pages.len(), notes };
 

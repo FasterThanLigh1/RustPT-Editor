@@ -2,7 +2,10 @@ import { invoke } from '@tauri-apps/api/core'
 
 export type RulerUnit = 'cm' | 'in'
 
+export type Language = 'en' | 'vi'
+
 export interface SettingsView {
+  language: Language
   recentFiles: string[]
   rulerUnit: RulerUnit
   snap: boolean
@@ -86,7 +89,12 @@ export interface DesignRun {
 
 export interface DesignSection {
   label: string
+  /** The name stored in the report, which section commands address. */
+  name: string
+  area: number
   height: number
+  lowestHeight: number
+  highestHeight: number | null
   suppressed: boolean
   background: string | null
   objects: DesignObject[]
@@ -129,9 +137,27 @@ export interface ParameterForm {
   remembered: Record<string, string[]>
 }
 
+export interface PreviewNote {
+  source: string | null
+  message: string
+}
+
 export interface PreviewInfo {
   pageCount: number
-  notes: string[]
+  notes: PreviewNote[]
+}
+
+/** What the native menu shows besides its fixed items. */
+export interface MenuState {
+  language: Language
+  recentFiles: string[]
+  rulerUnit: RulerUnit
+  snap: boolean
+  showExplorer: boolean
+  showProperties: boolean
+  reportOpen: boolean
+  sectionMoveUp: boolean
+  sectionMoveDown: boolean
 }
 
 /** Page IR from rpt-pages, in twips. */
@@ -200,6 +226,12 @@ export interface FormulaProblem {
   column: number
 }
 
+/** A section's height and its place among its area's sections, counted from 0. */
+export interface SectionState {
+  height: number
+  place: number
+}
+
 export interface SaveSummary {
   path: string
   checkedRecords: number
@@ -207,6 +239,7 @@ export interface SaveSummary {
     part: string
     objects: { name: string; before: Geometry; after: Geometry; runs: { index: number; before: string; after: string }[] }[]
     formulas: { name: string; before: string; after: string }[]
+    sections: { name: string; kind: string; before: SectionState; after: SectionState }[]
   }[]
 }
 
@@ -222,12 +255,19 @@ export const api = {
   previewPage: (pageIndex: number) => invoke<PageView>('preview_page', { pageIndex }),
   exportPdf: (path: string) => invoke<void>('export_pdf', { path }),
   setSnap: (snap: boolean) => invoke<void>('set_snap', { snap }),
+  setLanguage: (language: Language) => invoke<void>('set_language', { language }),
+  setMenu: (menuState: MenuState) => invoke<void>('set_menu', { menuState }),
   moveObjects: (part: number, objects: ObjectPosition[]) => invoke<EditResult>('move_objects', { part, objects }),
   resizeObject: (part: number, name: string, geometry: Geometry) =>
     invoke<EditResult>('resize_object', { part, name, ...geometry }),
   setTextRun: (part: number, name: string, run: number, text: string) =>
     invoke<EditResult>('set_text_run', { part, name, run, text }),
   setFormula: (part: number, formula: string, text: string) => invoke<EditResult>('set_formula', { part, formula, text }),
+  resizeSection: (part: number, section: string, height: number) =>
+    invoke<EditResult>('resize_section', { part, section, height }),
+  moveSection: (part: number, section: string, target: string, after: boolean) =>
+    invoke<EditResult>('move_section', { part, section, target, after }),
+  shiftSection: (part: number, section: string, dy: number) => invoke<EditResult>('shift_section', { part, section, dy }),
   undo: (part: number) => invoke<EditResult>('undo', { part }),
   redo: (part: number) => invoke<EditResult>('redo', { part }),
   checkFormula: (part: number, formula: string, text: string) =>

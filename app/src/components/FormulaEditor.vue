@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { ask } from '@tauri-apps/plugin-dialog'
 import { api, errorText, type ExplorerFormula, type FormulaProblem } from '../api'
+import { t } from '../i18n'
 
 const props = defineProps<{
   formula: ExplorerFormula
@@ -48,31 +49,57 @@ async function apply() {
   clearTimeout(timer)
   await check()
   if (problems.value.some((problem) => problem.isError)) {
-    const confirmed = await ask('The check found errors in this formula. Apply it anyway?', {
+    const confirmed = await ask(t('formulaHasErrors'), {
       title: `@${props.formula.name}`,
       kind: 'warning',
-      okLabel: 'Apply anyway',
-      cancelLabel: 'Back',
+      okLabel: t('applyAnyway'),
+      cancelLabel: t('back'),
     })
     if (!confirmed) return
   }
   emit('apply', text.value)
 }
+
+/** True when the editor may close: nothing unapplied, or the user agreed to discard it. */
+async function confirmLeave(): Promise<boolean> {
+  if (props.readOnly || text.value === props.formula.text) return true
+  return ask(t('discardFormulaEdits', { name: props.formula.name }), {
+    title: `@${props.formula.name}`,
+    kind: 'warning',
+    okLabel: t('discard'),
+    cancelLabel: t('cancel'),
+  })
+}
+
+defineExpose({ confirmLeave })
 </script>
 
 <template>
   <aside class="formula-editor">
-    <h3>@{{ formula.name }} · {{ formula.syntax }} syntax</h3>
-    <textarea v-model="text" :readonly="readOnly" spellcheck="false" aria-label="Formula text"></textarea>
+    <h3>{{ t('formulaTitle', { name: formula.name, syntax: formula.syntax }) }}</h3>
+    <textarea
+      v-model="text"
+      class="textarea"
+      :readonly="readOnly"
+      spellcheck="false"
+      :aria-label="t('formulaText')"
+      @keydown.esc="emit('cancel')"
+    ></textarea>
     <ul v-if="problems.length || checkError" class="problems">
       <li v-if="checkError" class="error">{{ checkError }}</li>
       <li v-for="(problem, index) in problems" :key="index" :class="{ error: problem.isError }">
-        {{ problem.isError ? 'Error' : 'Warning' }}, line {{ problem.line }}, column {{ problem.column }}: {{ problem.message }}
+        {{
+          t(problem.isError ? 'problemError' : 'problemWarning', {
+            line: problem.line,
+            column: problem.column,
+            message: problem.message,
+          })
+        }}
       </li>
     </ul>
     <div class="actions">
-      <button @click="emit('cancel')">{{ readOnly ? 'Close' : 'Cancel' }}</button>
-      <button v-if="!readOnly" class="primary" :disabled="text === formula.text" @click="apply">Apply</button>
+      <button class="btn" data-variant="outline" data-size="sm" @click="emit('cancel')">{{ readOnly ? t('close') : t('cancel') }}</button>
+      <button v-if="!readOnly" class="btn" data-size="sm" :disabled="text === formula.text" @click="apply">{{ t('apply') }}</button>
     </div>
   </aside>
 </template>
@@ -84,7 +111,7 @@ async function apply() {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
   background: var(--panel);
   font-size: 12px;
   padding: 8px;
@@ -114,7 +141,7 @@ textarea {
   color: #8a5a00;
 }
 .problems li.error {
-  color: var(--error);
+  color: var(--destructive);
 }
 .actions {
   display: flex;

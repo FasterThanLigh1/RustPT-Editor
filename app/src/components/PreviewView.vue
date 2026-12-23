@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { api, errorText, type PageView, type PreviewInfo } from '../api'
+import { t } from '../i18n'
+import Icon from './Icon.vue'
 import PageSvg from './PageSvg.vue'
 
 const props = defineProps<{ info: PreviewInfo; zoom: number }>()
@@ -42,26 +44,48 @@ function goTo(index: number) {
 
 <template>
   <div class="preview">
-    <div class="pager">
-      <button :disabled="pageIndex === 0" aria-label="First page" @click="goTo(0)">⏮</button>
-      <button :disabled="pageIndex === 0" aria-label="Previous page" @click="goTo(pageIndex - 1)">◀</button>
+    <div v-if="info.pageCount" class="pager">
+      <button class="btn" data-variant="ghost" data-size="icon-sm" :disabled="pageIndex === 0" :aria-label="t('firstPage')" :title="t('firstPage')" @click="goTo(0)">
+        <Icon name="first" />
+      </button>
+      <button
+        class="btn" data-variant="ghost" data-size="icon-sm"
+        :disabled="pageIndex === 0"
+        :aria-label="t('previousPage')"
+        :title="t('previousPage')"
+        @click="goTo(pageIndex - 1)"
+      >
+        <Icon name="previous" />
+      </button>
       <input
         v-model="goToText"
-        class="page-number"
-        aria-label="Page number"
+        class="input page-number h-8"
+        inputmode="numeric"
+        :aria-label="t('pageNumber')"
         @keydown.enter="goTo(Number(goToText) - 1)"
         @blur="goTo(Number(goToText) - 1)"
       />
-      <span>of {{ info.pageCount }}</span>
-      <button :disabled="pageIndex >= info.pageCount - 1" aria-label="Next page" @click="goTo(pageIndex + 1)">▶</button>
-      <button :disabled="pageIndex >= info.pageCount - 1" aria-label="Last page" @click="goTo(info.pageCount - 1)">⏭</button>
+      <span>{{ t('pageOf', { count: info.pageCount }) }}</span>
+      <button
+        class="btn" data-variant="ghost" data-size="icon-sm"
+        :disabled="pageIndex >= info.pageCount - 1"
+        :aria-label="t('nextPage')"
+        :title="t('nextPage')"
+        @click="goTo(pageIndex + 1)"
+      >
+        <Icon name="next" />
+      </button>
+      <button
+        class="btn" data-variant="ghost" data-size="icon-sm"
+        :disabled="pageIndex >= info.pageCount - 1"
+        :aria-label="t('lastPage')"
+        :title="t('lastPage')"
+        @click="goTo(info.pageCount - 1)"
+      >
+        <Icon name="last" />
+      </button>
     </div>
-    <details v-if="info.notes.length" class="notes">
-      <summary>Rendering notes ({{ info.notes.length }})</summary>
-      <ul>
-        <li v-for="(note, index) in info.notes" :key="index">{{ note }}</li>
-      </ul>
-    </details>
+    <p v-else class="no-pages">{{ t('noPages') }}</p>
     <div class="pages">
       <PageSvg v-if="view" :view="view" :zoom="zoom" />
     </div>
@@ -80,23 +104,18 @@ function goTo(index: number) {
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   background: var(--panel);
 }
 .page-number {
   width: 48px;
   text-align: center;
 }
-.notes {
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  max-height: 30vh;
-  overflow: auto;
-}
-.notes ul {
-  margin: 4px 0;
-  padding-left: 18px;
+.no-pages {
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted-foreground);
 }
 .pages {
   flex: 1;

@@ -1,36 +1,107 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue'
-import type { DesignObject, Geometry, RulerUnit } from '../api'
-import { formatLength, parseLength } from '../geometry'
+import { computed, nextTick, ref, watch } from 'vue'
+import type { BorderStyle, DesignModel, DesignObject, DesignSection, Geometry, RulerUnit } from '../api'
+import { formatLength, parseLength, type AlignEdge } from '../geometry'
+import { t } from '../i18n'
+import { messages, type MessageKey } from '../messages'
 
 const props = defineProps<{
+  model: DesignModel
+  partName: string
   object: DesignObject | null
+  section: DesignSection | null
+  wholeSectionLabel: string | null
   selectedCount: number
+  referenceName: string | null
   unit: RulerUnit
 }>()
 const emit = defineEmits<{
   geometry: [name: string, geometry: Geometry]
   text: [name: string, run: number, text: string]
+  align: [edge: AlignEdge]
+  sectionHeight: [name: string, height: number]
   refuse: [message: string]
 }>()
 
-const LINE_BREAK_MESSAGE = 'Line breaks cannot be stored in a text run.'
-const NUL_MESSAGE = 'The text contains a NUL character, which a report cannot store.'
-const GEOMETRY_FIELDS: { key: keyof Geometry; label: string }[] = [
+const GEOMETRY_FIELDS: { key: keyof Geometry; label: string | MessageKey }[] = [
   { key: 'left', label: 'X' },
   { key: 'top', label: 'Y' },
-  { key: 'width', label: 'Width' },
-  { key: 'height', label: 'Height' },
+  { key: 'width', label: 'width' },
+  { key: 'height', label: 'height' },
+]
+const ALIGN_EDGES: { edge: AlignEdge; label: MessageKey }[] = [
+  { edge: 'lefts', label: 'alignLefts' },
+  { edge: 'centres', label: 'alignCentres' },
+  { edge: 'rights', label: 'alignRights' },
+  { edge: 'tops', label: 'alignTops' },
+  { edge: 'middles', label: 'alignMiddles' },
+  { edge: 'bottoms', label: 'alignBottoms' },
+]
+const SIDES: { key: 'top' | 'right' | 'bottom' | 'left'; label: MessageKey }[] = [
+  { key: 'top', label: 'sideTop' },
+  { key: 'right', label: 'sideRight' },
+  { key: 'bottom', label: 'sideBottom' },
+  { key: 'left', label: 'sideLeft' },
 ]
 
 const runList = ref<HTMLElement | null>(null)
+const geometryError = ref<keyof Geometry | null>(null)
+const sectionError = ref<string | null>(null)
+/** The refused text, kept in the field until the user fixes it. */
+const refusedHeight = ref<string | null>(null)
+
+const objectCount = computed(() => props.model.sections.reduce((count, section) => count + section.objects.length, 0))
+
+watch(
+  () => props.object?.name,
+  () => (geometryError.value = null),
+)
+watch(
+  () => [props.section?.name, props.section?.height],
+  () => {
+    sectionError.value = null
+    refusedHeight.value = null
+  },
+)
+
+/** Refused heights keep the typed text and name the limit. */
+function applySectionHeight(event: Event, section: DesignSection) {
+  const text = (event.target as HTMLInputElement).value
+  const typed = parseLength(text, props.unit)
+  const limit = (twips: number) => ({ value: formatLength(twips, props.unit), unit: props.unit })
+  if (typed === null) sectionError.value = t('invalidLength', { unit: props.unit })
+  else if (typed < section.lowestHeight) sectionError.value = t('sectionHeightTooLow', limit(section.lowestHeight))
+  else if (section.highestHeight !== null && typed > section.highestHeight) sectionError.value = t('sectionHeightTooHigh', limit(section.highestHeight))
+  else {
+    sectionError.value = null
+    refusedHeight.value = null
+    if (typed !== section.height) emit('sectionHeight', section.name, typed)
+    return
+  }
+  refusedHeight.value = text
+}
+
+/** A message by key when one exists, otherwise the text itself (X, Y, unknown object kinds). */
+function label(keyOrText: string): string {
+  return keyOrText in messages.en ? t(keyOrText as MessageKey) : keyOrText
+}
+
+function kindLabel(kind: string): string {
+  const key = `kind_${kind}`
+  return key in messages.en ? t(key as MessageKey) : kind
+}
 
 function applyGeometry(event: Event, key: keyof Geometry) {
   const input = event.target as HTMLInputElement
   const object = props.object
   if (!object) return
   const twips = parseLength(input.value, props.unit)
-  if (twips === null || twips === object[key]) {
+  if (twips === null) {
+    geometryError.value = key
+    return
+  }
+  geometryError.value = null
+  if (twips === object[key]) {
     input.value = formatLength(object[key], props.unit)
     return
   }
@@ -39,8 +110,8 @@ function applyGeometry(event: Event, key: keyof Geometry) {
 }
 
 function refusal(text: string): string | null {
-  if (/[\r\n]/.test(text)) return LINE_BREAK_MESSAGE
-  if (text.includes('\0')) return NUL_MESSAGE
+  if (/[\r\n]/.test(text)) return t('lineBreakRefused')
+  if (text.includes('\0')) return t('nulRefused')
   return null
 }
 
@@ -64,6 +135,26 @@ function applyRun(event: Event, run: number, before: string) {
   emit('text', props.object.name, run, input.value)
 }
 
+function revertRun(event: KeyboardEvent, before: string) {
+  const input = event.target as HTMLInputElement
+  input.value = before
+  input.blur()
+}
+
+/** Plain words for a border, e.g. "Top, Bottom: dashed". */
+function borderText(border: BorderStyle): string {
+  const styled = SIDES.filter((side) => border[side.key] !== 'none')
+  if (!styled.length) return t('noBorder')
+  const styles = [...new Set(styled.map((side) => border[side.key]))]
+  if (styled.length === 4 && styles.length === 1) return t('allSides', { style: styles[0] })
+  return styles
+    .map((style) => {
+      const sides = styled.filter((side) => border[side.key] === style).map((side) => t(side.label))
+      return `${sides.join(', ')}: ${style}`
+    })
+    .join('; ')
+}
+
 /** Focuses the first editable text run; used when a text object is double-clicked. */
 async function focusFirstRun() {
   await nextTick()
@@ -75,56 +166,103 @@ defineExpose({ focusFirstRun })
 
 <template>
   <aside class="properties">
-    <p v-if="selectedCount > 1" class="muted">{{ selectedCount }} objects selected</p>
+    <template v-if="selectedCount > 1">
+      <h3>{{ wholeSectionLabel ? t('allObjectsIn', { section: wholeSectionLabel }) : t('objectsSelected', { count: selectedCount }) }}</h3>
+      <template v-if="referenceName">
+        <p class="muted">{{ t('alignTo', { name: referenceName }) }}</p>
+        <div class="align-buttons">
+          <button
+            v-for="choice in ALIGN_EDGES"
+            :key="choice.edge"
+            class="btn"
+            data-variant="outline"
+            data-size="sm"
+            @click="emit('align', choice.edge)">
+            {{ t(choice.label) }}
+          </button>
+        </div>
+        <p class="muted">{{ t('alignHint') }}</p>
+      </template>
+    </template>
+
     <template v-else-if="object">
       <h3>{{ object.name }}</h3>
-      <p class="muted">{{ object.kind }}</p>
-      <div class="grid">
+      <p class="muted">{{ kindLabel(object.kind) }}</p>
+      <p v-if="!object.movable" class="note">{{ t('locked') }}</p>
+      <div class="geometry-grid">
         <label v-for="field in GEOMETRY_FIELDS" :key="field.key">
-          <span>{{ field.label }} ({{ unit }})</span>
+          <span>{{ label(field.label) }} ({{ unit }})</span>
           <input
             :key="`${object.name}-${field.key}-${object[field.key]}-${unit}`"
             :value="formatLength(object[field.key], unit)"
             :readonly="!object.movable"
+            class="input h-8"
+            :aria-invalid="geometryError === field.key"
             inputmode="decimal"
             @keydown.enter="($event.target as HTMLInputElement).blur()"
             @change="applyGeometry($event, field.key)"
           />
         </label>
       </div>
+      <p v-if="geometryError" class="error" role="alert">{{ t('invalidLength', { unit }) }}</p>
 
       <div v-if="object.runs.length" ref="runList" class="runs">
-        <h4>Text</h4>
-        <input
-          v-for="(run, position) in object.runs"
-          :key="`${object.name}-${position}-${run.text}`"
-          :value="run.text"
-          :readonly="!run.editable || run.index === null"
-          :class="{ embedded: run.index === null }"
-          @paste="checkPaste"
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-          @change="run.index !== null && applyRun($event, run.index, run.text)"
-        />
+        <h4>{{ t('text') }}</h4>
+        <label v-for="(run, position) in object.runs" :key="`${object.name}-${position}-${run.text}`">
+          <span>{{ run.index === null ? t('embeddedField') : t('textRun', { number: run.index + 1 }) }}</span>
+          <input
+            :value="run.text"
+            :readonly="!run.editable || run.index === null"
+            class="input h-8"
+            :class="{ embedded: run.index === null }"
+            @paste="checkPaste"
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+            @keydown.esc.stop="revertRun($event, run.text)"
+            @change="run.index !== null && applyRun($event, run.index, run.text)"
+          />
+        </label>
       </div>
 
-      <dl v-if="object.font">
-        <dt>Font</dt>
-        <dd>
-          {{ object.font.face }}, {{ object.font.sizePt }} pt{{ object.font.bold ? ', bold' : ''
-          }}{{ object.font.italic ? ', italic' : '' }}
-        </dd>
-        <dt>Colour</dt>
-        <dd><span class="swatch" :style="{ background: object.font.color }"></span>{{ object.font.color }}</dd>
-      </dl>
       <dl>
-        <dt>Border</dt>
-        <dd>
-          {{
-            [object.border.top, object.border.right, object.border.bottom, object.border.left].every((side) => side === 'none')
-              ? 'none'
-              : `${object.border.top} ${object.border.right} ${object.border.bottom} ${object.border.left}`
-          }}
-        </dd>
+        <template v-if="object.font">
+          <dt>{{ t('font') }}</dt>
+          <dd>
+            {{ object.font.face }}, {{ object.font.sizePt }} pt{{ object.font.bold ? `, ${t('bold')}` : ''
+            }}{{ object.font.italic ? `, ${t('italic')}` : '' }}
+          </dd>
+          <dt>{{ t('colour') }}</dt>
+          <dd><span class="swatch" :style="{ background: object.font.color }"></span>{{ object.font.color }}</dd>
+        </template>
+        <dt>{{ t('border') }}</dt>
+        <dd>{{ borderText(object.border) }}</dd>
+      </dl>
+    </template>
+
+    <template v-else-if="section">
+      <h3>{{ section.label }}</h3>
+      <p class="muted">{{ section.name }}</p>
+      <label>
+        <span>{{ t('height') }} ({{ unit }})</span>
+        <input
+          :key="`${section.name}-${section.height}-${unit}`"
+          :value="refusedHeight ?? formatLength(section.height, unit)"
+          :readonly="!model.editable"
+          class="input h-8"
+          :aria-invalid="sectionError !== null"
+          inputmode="decimal"
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @change="applySectionHeight($event, section)"
+        />
+      </label>
+      <p v-if="sectionError" class="error" role="alert">{{ sectionError }}</p>
+    </template>
+
+    <template v-else>
+      <h3>{{ partName }}</h3>
+      <p class="muted">{{ t('partInfo', { sections: model.sections.length, objects: objectCount }) }}</p>
+      <dl>
+        <dt>{{ t('pageWidth') }}</dt>
+        <dd>{{ formatLength(model.pageWidth, unit) }} {{ unit }}</dd>
       </dl>
     </template>
   </aside>
@@ -135,7 +273,7 @@ defineExpose({ focusFirstRun })
   width: 240px;
   flex: none;
   overflow: auto;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
   background: var(--panel);
   font-size: 12px;
   padding: 8px;
@@ -146,14 +284,25 @@ h3 {
   overflow-wrap: anywhere;
 }
 h4 {
-  margin: 12px 0 4px;
+  margin: 14px 0 4px;
   font-size: 12px;
 }
 .muted {
   margin: 2px 0 8px;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
-.grid {
+.note {
+  margin: 0 0 8px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+.error {
+  margin: 6px 0 0;
+  color: var(--destructive);
+}
+.geometry-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
@@ -170,24 +319,32 @@ input {
 }
 input[readonly] {
   background: transparent;
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 .runs {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+}
+.runs label span {
+  color: var(--muted-foreground);
 }
 .runs input.embedded {
   font-style: italic;
+}
+.align-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
 }
 dl {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 4px 8px;
-  margin: 12px 0 0;
+  margin: 14px 0 0;
 }
 dt {
-  color: var(--muted);
+  color: var(--muted-foreground);
 }
 dd {
   margin: 0;
@@ -198,7 +355,7 @@ dd {
   width: 10px;
   height: 10px;
   margin-right: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   vertical-align: -1px;
 }
 </style>

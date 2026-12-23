@@ -1,7 +1,7 @@
 [package]
 name = "rpt-viewer"
 version = "0.1.0"
-description = "Read-only Crystal Reports viewer"
+description = "Crystal Reports designer"
 edition = "2024"
 rust-version = "1.92"
 publish = false

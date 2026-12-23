@@ -13,13 +13,29 @@ pub struct Settings {
     pub recent_files: Vec<String>,
     pub ruler_unit: RulerUnit,
     pub snap: bool,
+    pub language: Language,
     pub reports: BTreeMap<String, ReportSettings>,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { recent_files: Vec::new(), ruler_unit: RulerUnit::default(), snap: true, reports: BTreeMap::new() }
+        Settings {
+            recent_files: Vec::new(),
+            ruler_unit: RulerUnit::default(),
+            snap: true,
+            language: Language::default(),
+            reports: BTreeMap::new(),
+        }
     }
+}
+
+/// The interface language; English unless the user picks another.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Vi,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -111,6 +127,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.add_recent_file("/a.rpt");
         settings.ruler_unit = RulerUnit::In;
+        settings.language = Language::Vi;
         settings.report("/a.rpt").xml_path = Some("/data.xml".into());
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), (settings, None));
@@ -123,6 +140,7 @@ mod tests {
         let path = dir.join("settings.json");
         std::fs::write(&path, br#"{"rulerUnit":"in"}"#).unwrap();
         assert!(Settings::load(&path).0.snap);
+        assert_eq!(Settings::load(&path).0.language, Language::En);
         std::fs::write(&path, br#"{"snap":false}"#).unwrap();
         assert!(!Settings::load(&path).0.snap);
     }

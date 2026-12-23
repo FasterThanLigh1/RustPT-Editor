@@ -10,7 +10,7 @@ const props = defineProps<{
   vertical?: boolean
 }>()
 
-const THICKNESS = 18
+const THICKNESS = 20
 const STEPS_PER_UNIT = { cm: 4, in: 8 }
 
 const lengthPx = computed(() => twipsToPx(props.lengthTwips, props.zoom))
@@ -49,8 +49,8 @@ const ticks = computed(() => {
         :y2="tick.at + 0.5"
       />
       <line v-else :x1="tick.at + 0.5" :x2="tick.at + 0.5" :y1="THICKNESS - tick.size" :y2="THICKNESS" />
-      <text v-if="tick.label && !vertical" :x="tick.at + 2" y="9">{{ tick.label }}</text>
-      <text v-if="tick.label && vertical" x="1" :y="tick.at + 10">{{ tick.label }}</text>
+      <text v-if="tick.label && !vertical" :x="tick.at + 2" y="11">{{ tick.label }}</text>
+      <text v-if="tick.label && vertical" x="1" :y="tick.at + 12">{{ tick.label }}</text>
     </template>
   </svg>
 </template>
@@ -62,11 +62,11 @@ const ticks = computed(() => {
   flex: none;
 }
 .ruler line {
-  stroke: var(--muted);
+  stroke: var(--muted-foreground);
   stroke-width: 1;
 }
 .ruler text {
-  font-size: 9px;
-  fill: var(--muted);
+  font-size: 11px;
+  fill: var(--muted-foreground);
 }
 </style>
